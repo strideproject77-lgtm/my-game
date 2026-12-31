@@ -861,6 +861,105 @@ export const VEHICLE_CATALOG: VehicleSpec[] = [
   }
 ];
 
+
+// Original in-house sports coupe: distinct chassis, engine calibration and aero package.
+const zenithBase = VEHICLE_CATALOG[0];
+VEHICLE_CATALOG.push({
+  ...zenithBase,
+  id: 'kuroda-zenith-r',
+  name: 'Kuroda Zenith R',
+  maker: 'Kuroda Motors',
+  year: 2026,
+  vehicleClass: 'jdm-sports',
+  drivetrain: 'RWD',
+  massKg: 1325,
+  dragCoefficient: 0.275,
+  frontalAreaM2: 2.02,
+  downforceFrontCoeff: 0.22,
+  downforceRearCoeff: 0.34,
+  baseBrakeTorqueNm: 4950,
+  price: 186000,
+  bodyStyle: 'coupe',
+  description: 'A clean-sheet front-mid-engine sports coupe with a forged-aluminium chassis, rear-drive balance and active-track aero character.',
+  dimensions: {
+    length: 4.48, width: 1.96, height: 1.24, wheelbase: 2.66,
+    frontTrack: 1.66, rearTrack: 1.68,
+    frontWheelRadius: 0.335, rearWheelRadius: 0.35,
+    frontWheelWidth: 0.255, rearWheelWidth: 0.295,
+    groundClearance: 0.105, cgHeight: 0.405, frontWeightDist: 0.49
+  },
+  engine: {
+    ...zenithBase.engine,
+    id: 'zenith-v6-tt32',
+    name: 'Zenith 3.2L Twin-Turbo V6',
+    cylinders: 6,
+    displacementL: 3.2,
+    redlineRpm: 7900,
+    idleRpm: 850,
+    limiterRpm: 8150,
+    basePeakTorqueNm: 430,
+    peakTorqueRpm: 4700,
+    torqueCurve: [[0, 0.48], [0.2, 0.72], [0.42, 0.94], [0.62, 1], [0.84, 0.96], [1, 0.82]],
+    inertia: 0.17,
+    engineBrakingFactor: 0.92,
+    aspiration: 'twin-turbo',
+    maxBoostBar: 1.28,
+    turboSpoolRate: 5.2,
+    optimalTempC: 90,
+    overheatTempC: 114,
+    fuelCapacityL: 62,
+    baseFuelRate: 0.02,
+    soundPitchBase: 82,
+    exhaustRasp: 0.48
+  },
+  transmission: {
+    ...zenithBase.transmission,
+    gearRatios: [3.18, 2.14, 1.58, 1.24, 1.02, 0.84, 0.71],
+    reverseRatio: 3.05,
+    finalDrive: 3.82,
+    shiftTimeSec: 0.105,
+    efficiency: 0.91,
+    diffType: 'lsd-1.5way',
+    diffLockPower: 0.66,
+    diffLockCoast: 0.4,
+    awdFrontSplit: 0
+  },
+  suspension: {
+    ...zenithBase.suspension,
+    frontRestLength: 0.235,
+    rearRestLength: 0.245,
+    frontSpringRate: 68000,
+    rearSpringRate: 74000,
+    frontDamperBump: 4800,
+    frontDamperRebound: 6900,
+    rearDamperBump: 5100,
+    rearDamperRebound: 7200,
+    frontAntiRoll: 22500,
+    rearAntiRoll: 24500,
+    maxSteerAngleDeg: 34,
+    ackermann: 0.8,
+    camberFrontDeg: -2,
+    camberRearDeg: -1.7
+  },
+  defaultTireCompound: 'semi-slick',
+  defaultVisual: {
+    paintColor: '#176b9b',
+    paintFinish: 'pearl',
+    rimColor: '#171b22',
+    caliperColor: '#f05a35',
+    windowTint: 0.58,
+    spoilerStyle: 'swan-neck',
+    frontBumperStyle: 'aero',
+    sideSkirtStyle: 'aero',
+    hoodStyle: 'vented',
+    wheelStyle: 'multi-spoke',
+    underglowColor: '',
+    headlightTint: 'ice',
+    liveryStyle: 'racing-stripe',
+    liveryColor: '#dceaf2'
+  }
+});
+
 export function getVehicleSpecById(id: string): VehicleSpec {
   return VEHICLE_CATALOG.find((v) => v.id === id) ?? VEHICLE_CATALOG[0];
 }
