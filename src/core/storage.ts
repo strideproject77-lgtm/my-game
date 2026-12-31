@@ -73,7 +73,7 @@ export function createDefaultSave(): SaveData {
     },
     totalDistanceKm: 0,
     totalDriftPoints: 0,
-    timeOfDayHours: 16.5, // Golden hour afternoon start
+    timeOfDayHours: 12, // Clear midday start
     weather: 'clear',
     lastPosition: null,
     lastHeadingRad: 0,

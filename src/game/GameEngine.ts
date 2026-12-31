@@ -104,7 +104,9 @@ export class GameEngine {
     this.save = loadSaveData();
     this.roadNetwork = new RoadNetwork();
     this.worldMap = new WorldMap(this.roadNetwork);
-    this.weather = new WeatherSystem(this.save.timeOfDayHours, this.save.weather);
+    this.weather = new WeatherSystem(12, this.save.weather);
+    // Kaze Horizon opens in bright midday and keeps the daylight scene stable.
+    this.save.timeOfDayHours = 12;
     this.worldCollider = new WorldCollider(this.worldMap, this.weather);
     this.renderer = new GameRenderer(container, this.save.graphics);
     this.worldStreaming = new WorldStreaming(this.worldMap);
@@ -437,7 +439,7 @@ export class GameEngine {
     this.playerPhysics.state.hornActive = input.horn;
 
     // Step dynamic weather & day/night cycle
-    this.weather.step(rawDt, true);
+    this.weather.step(rawDt, false);
     const lighting = this.weather.getLighting();
 
     // During race countdown hold brakes on starting grid
