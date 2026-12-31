@@ -294,7 +294,7 @@ export class HUD {
     const ctx = this.minimapCtx;
     const w = 184;
     const h = 184;
-    const scale = 160 / (WORLD_HALF_SIZE * 1.45);
+    const scale = 0.24; // Local navigation scale: readable nearby streets and destinations.
     const p = engine.playerPhysics.state.position;
 
     ctx.clearRect(0, 0, w, h);
@@ -348,6 +348,34 @@ export class HUD {
       ctx.beginPath();
       ctx.arc(rx, ry, 4, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Nearby world destinations use consistent, readable map symbols.
+    const landmarkStyle: Record<string, { color: string; glyph: string }> = {
+      garage: { color: '#f8fafc', glyph: 'G' },
+      dealership: { color: '#fbbf24', glyph: 'D' },
+      workshop: { color: '#fb923c', glyph: 'W' },
+      'gas-station': { color: '#4ade80', glyph: 'F' },
+      parking: { color: '#38bdf8', glyph: 'P' },
+      circuit: { color: '#f472b6', glyph: 'R' },
+      shrine: { color: '#c4b5fd', glyph: 'S' },
+      overlook: { color: '#67e8f9', glyph: 'V' }
+    };
+    ctx.font = '700 8px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    for (const landmark of engine.worldMap.landmarks) {
+      const [lx, ly] = toMap(landmark.x, landmark.z);
+      if (Math.abs(lx) > 88 || Math.abs(ly) > 88) continue;
+      const style = landmarkStyle[landmark.kind];
+      ctx.fillStyle = 'rgba(5, 10, 16, .92)';
+      ctx.beginPath();
+      ctx.arc(lx, ly, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = style.color;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = style.color;
+      ctx.fillText(style.glyph, lx, ly + 3);
     }
 
     // Player heading arrow
