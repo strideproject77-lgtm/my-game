@@ -182,7 +182,7 @@ export class HUD {
 
     // Multi-touch bindings
     const bindHold = (id: string, onDown: () => void, onUp: () => void) => {
-      const btn = this.el.querySelector(id)!;
+      const btn = this.el.querySelector(id) as HTMLElement;
       btn.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
