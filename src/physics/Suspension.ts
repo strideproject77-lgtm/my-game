@@ -1,0 +1,84 @@
+import { clamp, DEG2RAD } from '../core/math.ts';
+import type { SuspensionSpec } from '../core/types.ts';
+
+export interface WheelSuspensionForce {
+  normalForceN: number;
+  compression: number; // 0..1
+  springForceN: number;
+  damperForceN: number;
+}
+
+/**
+ * Compute Ackermann steering angles for left and right front wheels.
+ * steerInput > 0 turns RIGHT (negative yaw in right-handed +Z forward frame, handled by caller sign).
+ */
+export function computeAckermannAngles(
+  steerInput: number,
+  maxSteerAngleDeg: number,
+  ackermann: number,
+  wheelbase: number,
+  frontTrack: number
+): [number, number] {
+  const maxRad = maxSteerAngleDeg * DEG2RAD;
+  const baseAngle = clamp(steerInput, -1, 1) * maxRad;
+  if (Math.abs(baseAngle) < 1e-4) return [0, 0];
+
+  const turnRadius = wheelbase / Math.tan(Math.abs(baseAngle));
+  const halfTrack = frontTrack * 0.5;
+  const innerAngle = Math.atan(wheelbase / Math.max(0.5, turnRadius - halfTrack));
+  const outerAngle = Math.atan(wheelbase / Math.max(0.5, turnRadius + halfTrack));
+
+  const sign = Math.sign(baseAngle);
+  const absBase = Math.abs(baseAngle);
+  const blendedInner = absBase + (innerAngle - absBase) * ackermann;
+  const blendedOuter = absBase + (outerAngle - absBase) * ackermann;
+
+  // steerInput > 0 => turning RIGHT => right wheel is inner wheel
+  if (sign > 0) {
+    return [blendedOuter * sign, blendedInner * sign];
+  }
+  return [blendedInner * sign, blendedOuter * sign];
+}
+
+/**
+ * Compute single-wheel spring + damper + bump-stop normal load.
+ */
+export function computeWheelSuspension(params: {
+  restLength: number;
+  currentLength: number;
+  prevLength: number;
+  springRate: number;
+  damperBump: number;
+  damperRebound: number;
+  antiRollForceN: number;
+  dt: number;
+}): WheelSuspensionForce {
+  const { restLength, currentLength, prevLength, springRate, damperBump, damperRebound, antiRollForceN, dt } = params;
+  const safeLen = clamp(currentLength, 0.02, restLength);
+  const rawCompressionDist = restLength - safeLen;
+  const compression = clamp(rawCompressionDist / Math.max(0.05, restLength), 0, 1);
+
+  // Progressive bump stop near full compression prevents chassis bottoming glitch
+  const bumpStop = compression > 0.82 ? Math.pow((compression - 0.82) / 0.18, 2) * springRate * restLength * 1.9 : 0;
+  const springForceN = rawCompressionDist * springRate + bumpStop;
+
+  // Velocity positive when compressing (length shrinking)
+  const compressionVel = clamp((prevLength - safeLen) / Math.max(0.001, dt), -6.5, 6.5);
+  const damperCoeff = compressionVel >= 0 ? damperBump : damperRebound;
+  const damperForceN = compressionVel * damperCoeff;
+
+  const normalForceN = Math.max(0, springForceN + damperForceN + antiRollForceN);
+
+  return {
+    normalForceN,
+    compression,
+    springForceN,
+    damperForceN
+  };
+}
+
+export function getEffectiveRestLengths(spec: SuspensionSpec): [number, number] {
+  const front = clamp(spec.frontRestLength + spec.rideHeightOffset, 0.14, 0.55);
+  const rear = clamp(spec.rearRestLength + spec.rideHeightOffset, 0.14, 0.55);
+  return [front, rear];
+}
