@@ -340,6 +340,74 @@ export function buildVehicleRig(
     }
   }
 
+
+  // Precision exterior detailing: layered intakes, panel gaps, aero and lighting signatures.
+  const seamMat = new THREE.MeshBasicMaterial({ color: 0x080b10 });
+  const satinMetal = new THREE.MeshStandardMaterial({ color: 0x8d969f, metalness: 0.88, roughness: 0.24 });
+  const ledMat = new THREE.MeshStandardMaterial({
+    color: 0xff263f, emissive: 0xff102c, emissiveIntensity: 1.35, roughness: 0.18
+  });
+
+  // Front lower intake with individual horizontal vanes.
+  const intakeW = bodyW * 0.52;
+  for (let i = 0; i < 5; i++) {
+    const vane = new THREE.Mesh(new THREE.BoxGeometry(intakeW, 0.018, 0.035), satinMetal);
+    vane.position.set(0, baseY - lowerH * 0.13 + i * 0.035, d.length * 0.493);
+    bodyGroup.add(vane);
+  }
+  // Brake-cooling ducts and canards.
+  for (const sx of [-1, 1]) {
+    const duct = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 0.13, lowerH * 0.23, 0.045), carbonMat);
+    duct.position.set(sx * bodyW * 0.37, baseY - lowerH * 0.18, d.length * 0.49);
+    bodyGroup.add(duct);
+    const canard = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.035, 0.11), carbonMat);
+    canard.position.set(sx * bodyW * 0.46, baseY - lowerH * 0.32, d.length * 0.43);
+    canard.rotation.y = sx * -0.16;
+    bodyGroup.add(canard);
+
+    // Door shut-lines and sculpted side air extractors.
+    const doorLine = new THREE.Mesh(new THREE.BoxGeometry(0.012, lowerH * 0.48, d.length * 0.29), seamMat);
+    doorLine.position.set(sx * (bodyW * 0.501), baseY - lowerH * 0.02, -d.length * 0.04);
+    bodyGroup.add(doorLine);
+    const sideVent = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.13, 0.38), carbonMat);
+    sideVent.position.set(sx * (bodyW * 0.505), baseY + lowerH * 0.16, -d.length * 0.29);
+    bodyGroup.add(sideVent);
+    for (let v = 0; v < 3; v++) {
+      const ventSlat = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.012, 0.27), satinMetal);
+      ventSlat.position.set(sx * (bodyW * 0.523), baseY + lowerH * 0.12 + v * 0.035, -d.length * 0.29);
+      bodyGroup.add(ventSlat);
+    }
+
+    // Mirror stalks and mirror housings.
+    const stalk = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 0.2), satinMetal);
+    stalk.position.set(sx * (cabinW * 0.48), baseY + lowerH * 0.5 + cabinH * 0.45, cabinZ + cabinLen * 0.24);
+    stalk.rotation.y = sx * 0.2;
+    bodyGroup.add(stalk);
+    const mirrorCap = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.09, 0.13), bodyMat);
+    mirrorCap.position.set(sx * (cabinW * 0.55), baseY + lowerH * 0.5 + cabinH * 0.47, cabinZ + cabinLen * 0.23);
+    bodyGroup.add(mirrorCap);
+  }
+
+  // Rear LED light bar and diffuser strakes.
+  const rearLightBar = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 0.72, 0.055, 0.035), ledMat);
+  rearLightBar.position.set(0, baseY + lowerH * 0.13, -d.length * 0.493);
+  bodyGroup.add(rearLightBar);
+  for (let fin = -2; fin <= 2; fin++) {
+    const diffuserFin = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.14, 0.24), carbonMat);
+    diffuserFin.position.set(fin * 0.19, baseY - lowerH * 0.48, -d.length * 0.43);
+    bodyGroup.add(diffuserFin);
+  }
+
+  // Hood heat-extractor louvers and subtle panel lines.
+  if (visual.hoodStyle === 'vented' || visual.hoodStyle === 'carbon') {
+    for (let l = 0; l < 4; l++) {
+      const louver = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 0.24, 0.016, 0.045), satinMetal);
+      louver.position.set(0, baseY + lowerH * 0.68, d.length * (0.18 + l * 0.045));
+      louver.rotation.x = 0.08;
+      bodyGroup.add(louver);
+    }
+  }
+
   // Headlights & grilles
   const grille = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 0.56, lowerH * 0.34, 0.06), trimMat);
   grille.position.set(0, baseY - lowerH * 0.12, d.length * 0.475);
@@ -444,7 +512,7 @@ export function syncVehicleRig(
     pivot.position.set(wt.worldWheelPos.x, wt.worldWheelPos.y, wt.worldWheelPos.z);
 
     const camberRad = (isFront ? spec.suspension.camberFrontDeg : spec.suspension.camberRearDeg) * DEG2RAD;
-    const qSteer = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -wt.steerAngle);
+    const qSteer = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), wt.steerAngle);
     const qCamber = new THREE.Quaternion().setFromAxisAngle(
       new THREE.Vector3(0, 0, 1),
       isLeft ? -camberRad : camberRad

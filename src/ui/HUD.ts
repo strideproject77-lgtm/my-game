@@ -85,7 +85,7 @@ export class HUD {
 
       <div class="hud-minimap-wrap ui-overlay">
         <canvas id="hud-minimap" width="184" height="184"></canvas>
-        <div class="minimap-hint">WASD Drive · Space Drift · Q/E Shift · R Reset · L Lights</div>
+        <div class="minimap-hint">LIVE MAP <span>•</span> NORTH UP</div>
       </div>
 
       <div class="hud-cluster ui-overlay">
@@ -183,9 +183,17 @@ export class HUD {
     // Multi-touch bindings
     const bindHold = (id: string, onDown: () => void, onUp: () => void) => {
       const btn = this.el.querySelector(id)!;
-      btn.addEventListener('pointerdown', (e) => { e.preventDefault(); onDown(); });
-      btn.addEventListener('pointerup', (e) => { e.preventDefault(); onUp(); });
-      btn.addEventListener('pointerleave', onUp);
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        onDown();
+      });
+      btn.addEventListener('pointerup', (e) => {
+        e.preventDefault();
+        onUp();
+        const target = e.currentTarget as HTMLElement;
+        if (target.hasPointerCapture(e.pointerId)) target.releasePointerCapture(e.pointerId);
+      });
       btn.addEventListener('pointercancel', onUp);
     };
     bindHold('#t-left', () => handlers.onTouch({ steer: -1 }), () => handlers.onTouch({ steer: 0 }));
