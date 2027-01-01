@@ -227,7 +227,6 @@ export class GameEngine {
     this.renderer.scene.remove(this.playerRig.root);
     this.playerRig = buildVehicleRig(base, this.activeOwned.visual, true);
     this.renderer.scene.add(this.playerRig.root);
-    void loadPremiumVehicleAsset(this.playerRig, base, this.activeOwned.visual);
     this.saveNow();
     this.notify(`Switched to ${base.name} (PI ${this.activeSpec.ratingPI})`);
   }
@@ -260,7 +259,6 @@ export class GameEngine {
     this.renderer.scene.remove(this.playerRig.root);
     this.playerRig = buildVehicleRig(base, this.activeOwned.visual, true);
     this.renderer.scene.add(this.playerRig.root);
-    void loadPremiumVehicleAsset(this.playerRig, base, this.activeOwned.visual);
     this.saveNow();
   }
 
