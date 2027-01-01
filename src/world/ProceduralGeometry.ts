@@ -46,7 +46,6 @@ function branchBetween(a: THREE.Vector3, b: THREE.Vector3, radius: number, radia
   const length = delta.length();
   const geometry = new THREE.CylinderGeometry(radius * 0.58, radius, length, radialSegments, 2);
   geometry.translate(0, length * 0.5, 0);
-  geometry.quaternion = undefined as never;
   geometry.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize()));
   geometry.translate((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5);
   geometry.computeVertexNormals();
