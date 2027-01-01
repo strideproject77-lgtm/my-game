@@ -35,6 +35,36 @@ describe('RaceManager & SaveData', () => {
     expect(result!.creditsEarned).toBe(drag.rewardCredits[0]);
   });
 
+
+  it('detects a checkpoint crossed between physics frames', () => {
+    const rn = new RoadNetwork();
+    const race = buildRaceCatalog(rn).find((entry) => entry.id === 'harbor-drag')!;
+    const manager = new RaceManager();
+    manager.startRace(race, 'Driver', 'Akira S90', []);
+    const base = getVehicleSpecById('akira-s90');
+    const state = new VehiclePhysics(computeVehicleSpec(base, createStockTuning(base))).state;
+    for (let i = 0; i < 7; i++) manager.step(0.5, state, []);
+    const gate = race.checkpoints[1];
+    state.position = { x: gate.x - gate.radius * 2, y: gate.y, z: gate.z };
+    manager.step(1 / 120, state, []);
+    state.position = { x: gate.x + gate.radius * 2, y: gate.y, z: gate.z };
+    manager.step(1 / 120, state, []);
+    expect(manager.getPlayerCheckpointIndex()).toBe(2);
+  });
+
+  it('does not advance a checkpoint when the car remains outside its gate', () => {
+    const rn = new RoadNetwork();
+    const race = buildRaceCatalog(rn).find((entry) => entry.id === 'harbor-drag')!;
+    const manager = new RaceManager();
+    manager.startRace(race, 'Driver', 'Akira S90', []);
+    const base = getVehicleSpecById('akira-s90');
+    const state = new VehiclePhysics(computeVehicleSpec(base, createStockTuning(base))).state;
+    for (let i = 0; i < 7; i++) manager.step(0.5, state, []);
+    state.position = { x: race.checkpoints[1].x + 500, y: state.position.y, z: race.checkpoints[1].z + 500 };
+    manager.step(1 / 120, state, []);
+    expect(manager.getPlayerCheckpointIndex()).toBe(1);
+  });
+
   it('validates and safely migrates corrupted save payloads', () => {
     const def = createDefaultSave();
     const recovered = validateAndMigrateSave({ credits: -500, ownedVehicles: [] });

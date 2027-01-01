@@ -295,9 +295,13 @@ export class HUD {
       this.raceHudEl.classList.remove('hidden');
       const pc = rm.getPlayerCompetitor();
       const infoEl = this.raceHudEl.querySelector('#hud-race-info')!;
+      const nextCheckpoint = rm.activeRace.checkpoints[pc?.checkpointIndex ?? 0];
+      const checkpointDistance = nextCheckpoint ? Math.hypot(s.position.x - nextCheckpoint.x, s.position.z - nextCheckpoint.z) : 0;
+      const checkpointLabel = nextCheckpoint?.label || `CHECKPOINT ${(pc?.checkpointIndex ?? 0) + 1}`;
       infoEl.innerHTML = `
         <strong>${rm.activeRace.name}</strong>
         <span>P${pc?.position ?? 1}/${rm.competitors.length} · Lap ${pc?.lap ?? 1}/${rm.activeRace.laps} · ${formatTime(rm.elapsedSec)}${rm.activeRace.discipline === 'drift' ? ` · Drift ${Math.round(pc?.driftScore ?? 0).toLocaleString()}` : ''}</span>
+        <small class="race-next-gate">${pc?.finished ? 'FINISH' : checkpointLabel} · ${Math.round(checkpointDistance)} m</small>
       `;
       if (rm.phase === 'countdown') {
         this.countdownEl.classList.remove('hidden');

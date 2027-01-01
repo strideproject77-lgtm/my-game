@@ -640,3 +640,15 @@ html, body, #app { overscroll-behavior: none; touch-action: manipulation; }
 }
 #viewport, #viewport canvas, .touch-controls, .touch-controls * { touch-action: none; }
 .modal-card { overscroll-behavior: contain; }
+
+
+/* Compact checkpoint cue keeps the next route target readable on mobile. */
+.hud-race-panel .race-next-gate {
+  display: block;
+  margin-top: 4px;
+  color: var(--cyan);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  font-variant-numeric: tabular-nums;
+}
