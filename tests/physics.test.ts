@@ -4,6 +4,7 @@ import { EngineSim } from '../src/physics/EngineSim.ts';
 import { computeAckermannAngles, computeWheelSuspension } from '../src/physics/Suspension.ts';
 import { TransmissionSim } from '../src/physics/Transmission.ts';
 import { VehiclePhysics, type PhysicsWorldQuery } from '../src/physics/VehiclePhysics.ts';
+import type { BuildingCollider } from '../src/core/types.ts';
 import { computeVehicleSpec } from '../src/vehicles/TuningSystem.ts';
 import { createStockTuning, getVehicleSpecById } from '../src/vehicles/VehicleCatalog.ts';
 

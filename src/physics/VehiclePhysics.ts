@@ -764,6 +764,10 @@ export class VehiclePhysics {
       if (s.velocity.y < 0) s.velocity.y = 0;
     }
 
+    // Compute the post-integration vehicle basis before resolving world contacts.
+    const nextFwdWorld = quatRotateVec(s.quaternion, { x: 0, y: 0, z: 1 });
+    const nextRightWorld = quatRotateVec(s.quaternion, { x: 1, y: 0, z: 0 });
+
     // Road boundaries use the vehicle's actual half-width rather than a broad
     // circular proxy, so narrow roads do not create an artificial centerline wall.
     const halfWidth = spec.base.dimensions.width * 0.5;
@@ -794,8 +798,6 @@ export class VehiclePhysics {
     }
 
     // Telemetry updates
-    const nextFwdWorld = quatRotateVec(s.quaternion, { x: 0, y: 0, z: 1 });
-    const nextRightWorld = quatRotateVec(s.quaternion, { x: 1, y: 0, z: 0 });
     const nextFwdSpeed = v3Dot(s.velocity, nextFwdWorld);
     const nextLatSpeed = v3Dot(s.velocity, nextRightWorld);
     const nextSpeedMs = v3Len(s.velocity);
