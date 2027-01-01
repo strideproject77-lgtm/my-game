@@ -3,6 +3,7 @@ import { addWorldAlignedUVs, applyPBRMaps } from '../graphics/PBRMaterialLibrary
 import { mergeGeometries, mergeVertices, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DEG2RAD } from '../core/math.ts';
 import { buildSupercarShape, type PartKind } from './SupercarShape.ts';
+import { buildRimSpokes, buildRotorDrillPattern, buildTreadBlocks, buildWheelLugNuts } from './WheelDetailGeometry.ts';
 import type { VehicleSpec, VehicleState, VehicleVisualConfig } from '../core/types.ts';
 
 export interface VehicleRig {
@@ -97,12 +98,12 @@ function buildWheelMesh(
     spinner.add(disc);
   }
 
-  for (let i = 0; i < Math.ceil(spokeCount / 2); i++) {
-    const spoke = new THREE.Mesh(spokeGeo, rimMat);
-    spoke.position.x = width * (style === 'deep-dish' ? 0.24 : 0.36);
-    spoke.rotation.x = (i / Math.ceil(spokeCount / 2)) * Math.PI;
-    spinner.add(spoke);
-  }
+  const spokes = buildRimSpokes(radius, width, rimR, spokeCount, spokeWidth);
+  spokes.material = rimMat;
+  spokes.position.x = width * (style === 'deep-dish' ? 0.24 : 0.36);
+  spinner.add(spokes);
+  const tread = buildTreadBlocks({ radius, width, rimRadius: rimR, spokeCount });
+  spinner.add(tread);
 
   // Center cap
   const capGeo = new THREE.CylinderGeometry(radius * 0.16, radius * 0.16, width * 0.22, 12);
@@ -117,6 +118,8 @@ function buildWheelMesh(
   const rotor = new THREE.Mesh(rotorGeo, new THREE.MeshStandardMaterial({ color: 0x7c828a, metalness: 0.88, roughness: 0.34 }));
   rotor.position.x = width * 0.08;
   spinner.add(rotor);
+  spinner.add(buildRotorDrillPattern(radius, width));
+  spinner.add(buildWheelLugNuts(radius, width, style === '5-spoke' ? 5 : 6));
 
   // Stationary caliper mounted to pivot (does not spin!)
   const caliperGeo = new THREE.BoxGeometry(0.09, radius * 0.32, radius * 0.19);
@@ -610,22 +613,22 @@ export function buildVehicleRig(
     const springGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(springPoints), 128, 0.008, 6, false);
     const spring = new THREE.Mesh(springGeo, applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0xd5d9df, metalness: 0.82, roughness: 0.28 }), 'steel', { normalScale: 0.18 }));
     // Mount the compact coil-over on the inboard face, safely inside the tyre envelope.
-    const inboardX = -w * 0.34;
-    spring.position.set(inboardX, radius * 0.42, -radius * 0.22);
-    spring.scale.y = isFront ? 0.43 : 0.46;
+    const inboardX = -w * 0.48;
+    spring.position.set(inboardX, radius * 0.34, -radius * 0.3);
+    spring.scale.set(0.72, isFront ? 0.34 : 0.36, 0.72);
     spring.castShadow = true;
     pivot.add(spring);
     suspensionSprings.push(spring);
 
     const damperBody = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.42, 12), applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0x252a31, metalness: 0.68, roughness: 0.34 }), 'steel', { normalScale: 0.2 }));
-    damperBody.position.set(inboardX, radius * 0.5, -radius * 0.22);
-    damperBody.scale.set(0.78, 0.78, 0.78);
+    damperBody.position.set(inboardX, radius * 0.4, -radius * 0.3);
+    damperBody.scale.set(0.62, 0.68, 0.62);
     pivot.add(damperBody);
     suspensionBodies.push(damperBody);
 
     const damperRod = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.32, 10), applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0xb8c1cb, metalness: 0.94, roughness: 0.16 }), 'chrome', { normalScale: 0.1 }));
-    damperRod.position.set(inboardX, radius * 0.68, -radius * 0.22);
-    damperRod.scale.set(0.78, 0.72, 0.78);
+    damperRod.position.set(inboardX, radius * 0.55, -radius * 0.3);
+    damperRod.scale.set(0.58, 0.58, 0.58);
     pivot.add(damperRod);
     suspensionRods.push(damperRod);
 

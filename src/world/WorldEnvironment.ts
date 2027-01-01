@@ -2,12 +2,15 @@ import * as THREE from 'three';
 import { applyPBRMaps } from '../graphics/PBRMaterialLibrary.ts';
 import { hash2D } from '../core/math.ts';
 import { WorldMap } from './WorldMap.ts';
+import { createBoulderCluster, createRockGeometry, createTreeGeometry } from './ProceduralGeometry.ts';
 
 export interface WorldEnvironmentStats {
   rocks: number;
   shrubs: number;
   roadMarkers: number;
   directionSigns: number;
+  conifers: number;
+  broadleafTrees: number;
 }
 
 /**
@@ -18,7 +21,7 @@ export interface WorldEnvironmentStats {
 export class WorldEnvironment {
   public readonly group = new THREE.Group();
   public readonly stats: WorldEnvironmentStats = {
-    rocks: 0, shrubs: 0, roadMarkers: 0, directionSigns: 0
+    rocks: 0, shrubs: 0, roadMarkers: 0, directionSigns: 0, conifers: 0, broadleafTrees: 0
   };
 
   private readonly ownedMaterials: THREE.Material[] = [];
@@ -27,6 +30,7 @@ export class WorldEnvironment {
   constructor(world: WorldMap) {
     this.group.name = 'Kaze Horizon roadside environment';
     this.buildRockFields(world);
+    this.buildTreeCanopy(world);
     this.buildUnderstory(world);
     this.buildRoadMarkers(world);
     this.buildDirectionSigns(world);
@@ -98,10 +102,50 @@ export class WorldEnvironment {
       ));
     }
 
-    const rockGeo = this.geometry(new THREE.IcosahedronGeometry(1, 1));
+    const rockGeo = this.geometry(createRockGeometry({ seed: 71, detail: 3, roughness: 0.29, overhang: 0.2 }));
     const rockMat = this.material(0x77766e, 0.98, 0.01, 'rock');
     this.addInstances(rockGeo, rockMat, matrices);
     this.stats.rocks = matrices.length;
+  }
+
+  private buildTreeCanopy(world: WorldMap): void {
+    const conifers: THREE.Matrix4[] = [];
+    const broadleaf: THREE.Matrix4[] = [];
+    const cedar: THREE.Matrix4[] = [];
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < 1120; i++) {
+      const x = (hash2D(i, 121) - 0.5) * 2040;
+      const z = (hash2D(i, 122) - 0.5) * 2040;
+      const ground = world.sampleHeight(x, z);
+      if (ground.surface !== 'grass' || ground.height < 2) continue;
+      if (world.roadNetwork.findNearestRoad(x, z, 18)) continue;
+      if (Math.hypot(x - 10, z - 165) < 245) continue;
+      if (world.getCollidersNear(x, z, 12).length) continue;
+      const height = 5.5 + hash2D(i, 123) * 11.5;
+      const scale = height / 10;
+      const yaw = hash2D(i, 124) * Math.PI * 2;
+      const matrix = this.makeTransform(dummy, x, ground.height, z,
+        scale * (0.84 + hash2D(i, 125) * 0.28),
+        scale,
+        scale * (0.84 + hash2D(i, 126) * 0.28),
+        yaw,
+        (hash2D(i, 127) - 0.5) * 0.08);
+      const type = hash2D(i, 128);
+      if (type < 0.42) conifers.push(matrix);
+      else if (type < 0.68) cedar.push(matrix);
+      else broadleaf.push(matrix);
+    }
+    const coniferGeo = this.geometry(createTreeGeometry({ form: 'conifer', height: 10, seed: 41 }));
+    const cedarGeo = this.geometry(createTreeGeometry({ form: 'cedar', height: 10, seed: 83 }));
+    const broadleafGeo = this.geometry(createTreeGeometry({ form: 'broadleaf', height: 10, seed: 127 }));
+    const coniferMat = this.material(0x31513a, 0.96, 0, 'grass');
+    const cedarMat = this.material(0x3c6342, 0.96, 0, 'grass');
+    const broadleafMat = this.material(0x527b43, 0.98, 0, 'grass');
+    this.addInstances(coniferGeo, coniferMat, conifers);
+    this.addInstances(cedarGeo, cedarMat, cedar);
+    this.addInstances(broadleafGeo, broadleafMat, broadleaf);
+    this.stats.conifers = conifers.length;
+    this.stats.broadleafTrees = cedar.length + broadleaf.length;
   }
 
   private buildUnderstory(world: WorldMap): void {
