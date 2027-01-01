@@ -21,6 +21,7 @@ export interface SupercarDimensions {
   wheelY: number;
   frontRadius: number;
   rearRadius: number;
+  profile?: 'muscle' | 'sport-sedan' | 'mid-engine';
 }
 
 type Point = [number, number, number];
@@ -51,6 +52,17 @@ function curve(keys: Key[], t: number): number {
 const WIDTH: Key[] = [[-0.5, 0.86], [-0.44, 0.95], [-0.29, 1.0], [-0.14, 0.93], [0.02, 0.89], [0.18, 0.93], [0.31, 0.98], [0.42, 0.9], [0.47, 0.76], [0.5, 0.5]];
 const SHOULDER: Key[] = [[-0.5, 0.6], [-0.42, 0.66], [-0.28, 0.68], [-0.12, 0.6], [0.05, 0.53], [0.2, 0.55], [0.31, 0.56], [0.4, 0.44], [0.47, 0.3], [0.5, 0.2]];
 const DECK: Key[] = [[-0.5, 0.6], [-0.42, 0.66], [-0.3, 0.65], [-0.15, 0.62], [0.0, 0.57], [0.16, 0.55], [0.25, 0.49], [0.36, 0.39], [0.45, 0.26], [0.5, 0.17]];
+const MUSCLE_WIDTH: Key[] = [[-0.5,0.9],[-0.4,0.98],[-0.22,1],[0,0.94],[0.2,0.98],[0.38,0.96],[0.5,0.56]];
+const MUSCLE_SHOULDER: Key[] = [[-0.5,0.59],[-0.35,0.65],[-0.16,0.62],[0.02,0.56],[0.2,0.58],[0.38,0.57],[0.5,0.22]];
+const MUSCLE_DECK: Key[] = [[-0.5,0.57],[-0.35,0.62],[-0.18,0.62],[0.02,0.61],[0.2,0.59],[0.38,0.5],[0.5,0.18]];
+const SEDAN_WIDTH: Key[] = [[-0.5,0.87],[-0.4,0.96],[-0.2,1],[0,0.98],[0.2,0.98],[0.4,0.92],[0.5,0.58]];
+const SEDAN_SHOULDER: Key[] = [[-0.5,0.61],[-0.34,0.67],[-0.12,0.63],[0.08,0.62],[0.26,0.62],[0.43,0.49],[0.5,0.22]];
+const SEDAN_DECK: Key[] = [[-0.5,0.59],[-0.34,0.64],[-0.12,0.61],[0.08,0.6],[0.26,0.59],[0.43,0.42],[0.5,0.18]];
+function profileKeys(profile: SupercarDimensions['profile'], standard: Key[]): Key[] {
+  if (profile === 'muscle') return standard === WIDTH ? MUSCLE_WIDTH : standard === SHOULDER ? MUSCLE_SHOULDER : MUSCLE_DECK;
+  if (profile === 'sport-sedan') return standard === WIDTH ? SEDAN_WIDTH : standard === SHOULDER ? SEDAN_SHOULDER : SEDAN_DECK;
+  return standard;
+}
 
 function floorY(t: number, d: SupercarDimensions): number {
   const base = d.groundY + d.clearance;
@@ -72,12 +84,12 @@ function archY(z: number, t: number, d: SupercarDimensions): number {
 /** Right-hand (+X) half cross-section, from floor centre over the top to roof centre. */
 function section(t: number, d: SupercarDimensions): Point[] {
   const z = t * d.length;
-  const w = curve(WIDTH, t) * d.halfWidth;
+  const w = curve(profileKeys(d.profile, WIDTH), t) * d.halfWidth;
   const floor = floorY(t, d);
   const arch = archY(z, t, d);
   const h = (v: number) => d.groundY + v * d.height;
-  const shoulder = Math.max(h(curve(SHOULDER, t)), arch + 0.05);
-  const deck = Math.max(h(curve(DECK, t)), arch + 0.04);
+  const shoulder = Math.max(h(curve(profileKeys(d.profile, SHOULDER), t)), arch + 0.05);
+  const deck = Math.max(h(curve(profileKeys(d.profile, DECK), t)), arch + 0.04);
   const mid = arch + (shoulder - arch) * 0.5;
   return [
     [0, floor, z],
@@ -145,6 +157,8 @@ export interface SupercarOptions {
 export function buildSupercarShape(d: SupercarDimensions, options: SupercarOptions): ShapePart[] {
   const parts: ShapePart[] = [];
   const L = d.length;
+  const widthKeys = profileKeys(d.profile, WIDTH);
+  const deckKeys = profileKeys(d.profile, DECK);
   const h = (v: number) => d.groundY + v * d.height;
 
   // ---- Main body loft ----
@@ -175,7 +189,7 @@ export function buildSupercarShape(d: SupercarDimensions, options: SupercarOptio
   const canopy: Point[][] = [];
   for (let i = 0; i <= 80; i++) {
     const t = -0.3 + (i / 80) * 0.53;
-    const base = h(curve(DECK, t)) - 0.01;
+    const base = h(curve(deckKeys, t)) - 0.01;
     const top = Math.max(h(curve(ROOF, t)), base + 0.012);
     const bw = curve(BASE_W, t) * d.halfWidth;
     const rise = top - base;
@@ -233,7 +247,7 @@ export function buildSupercarShape(d: SupercarDimensions, options: SupercarOptio
 
   // ---- Front: intakes and splitter ----
   const nose = L * 0.5;
-  const nw = curve(WIDTH, 0.5) * d.halfWidth;
+  const nw = curve(widthKeys, 0.5) * d.halfWidth;
   const f = floorY(0.4, d);
   slab(parts, 'carbon', [[-d.halfWidth * 0.86, f - 0.035, nose - 0.3], [d.halfWidth * 0.86, f - 0.035, nose - 0.3], [nw * 1.08, f - 0.035, nose + 0.07], [-nw * 1.08, f - 0.035, nose + 0.07]], 0.03);
   slab(parts, 'trim', [[-nw * 0.8, f + 0.015, nose - 0.02], [nw * 0.8, f + 0.015, nose - 0.02], [nw * 0.8, f + 0.015, nose + 0.012], [-nw * 0.8, f + 0.015, nose + 0.012]], (h(0.17) - f) * 0.7);
@@ -266,7 +280,7 @@ export function buildSupercarShape(d: SupercarDimensions, options: SupercarOptio
   }
 
   // ---- Rear aero ----
-  const deckY = h(curve(DECK, -0.46));
+  const deckY = h(curve(deckKeys, -0.46));
   if (options.spoiler === 'gt-wing' || options.spoiler === 'swan-neck') {
     const y = deckY + (options.spoiler === 'swan-neck' ? 0.27 : 0.2);
     const z = tail + 0.17;

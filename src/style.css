@@ -639,7 +639,8 @@ html, body, #app { overscroll-behavior: none; touch-action: manipulation; }
   user-select: none;
 }
 #viewport, #viewport canvas, .touch-controls, .touch-controls * { touch-action: none; }
-.modal-card { overscroll-behavior: contain; }
+#viewport { -ms-touch-action: none; }
+.modal-card { overscroll-behavior: contain; touch-action: pan-y; }
 
 
 /* Compact checkpoint cue keeps the next route target readable on mobile. */

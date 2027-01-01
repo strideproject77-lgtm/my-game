@@ -158,7 +158,9 @@ function buildSupercarBody(
       rearAxleZ: -d.wheelbase * d.frontWeightDist,
       wheelY,
       frontRadius: d.frontWheelRadius,
-      rearRadius: d.rearWheelRadius
+      rearRadius: d.rearWheelRadius,
+      profile: spec.id === 'valiant-mustang-gt' ? 'muscle' :
+        spec.id === 'bavaria-m4-cs' ? 'sport-sedan' : 'mid-engine'
     },
     { spoiler: visual.spoilerStyle, stripe: visual.liveryStyle !== 'none' }
   );
@@ -601,25 +603,27 @@ export function buildVehicleRig(
     for (let turn = 0; turn <= 96; turn++) {
       const t = turn / 96;
       const angle = t * Math.PI * 2 * 6.5;
-      springPoints.push(new THREE.Vector3(Math.cos(angle) * 0.061, t, Math.sin(angle) * 0.061));
+      springPoints.push(new THREE.Vector3(Math.cos(angle) * 0.038, t, Math.sin(angle) * 0.038));
     }
-    const springGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(springPoints), 128, 0.012, 6, false);
+    const springGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(springPoints), 128, 0.008, 6, false);
     const spring = new THREE.Mesh(springGeo, new THREE.MeshStandardMaterial({ color: 0xd5d9df, metalness: 0.82, roughness: 0.28 }));
-    // Keep coil-over hardware inside the wheel envelope, tucked behind the hub.
-    // The previous outboard offset pushed springs beyond the tyre sidewall.
-    spring.position.set(0, radius * 0.58, -radius * 0.28);
-    spring.scale.y = isFront ? 0.58 : 0.62;
+    // Mount the compact coil-over on the inboard face, safely inside the tyre envelope.
+    const inboardX = -w * 0.34;
+    spring.position.set(inboardX, radius * 0.42, -radius * 0.22);
+    spring.scale.y = isFront ? 0.43 : 0.46;
     spring.castShadow = true;
     pivot.add(spring);
     suspensionSprings.push(spring);
 
     const damperBody = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.42, 12), new THREE.MeshStandardMaterial({ color: 0x252a31, metalness: 0.68, roughness: 0.34 }));
-    damperBody.position.set(0, radius * 0.68, -radius * 0.28);
+    damperBody.position.set(inboardX, radius * 0.5, -radius * 0.22);
+    damperBody.scale.set(0.78, 0.78, 0.78);
     pivot.add(damperBody);
     suspensionBodies.push(damperBody);
 
     const damperRod = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.32, 10), new THREE.MeshStandardMaterial({ color: 0xb8c1cb, metalness: 0.94, roughness: 0.16 }));
-    damperRod.position.set(0, radius * 0.9, -radius * 0.28);
+    damperRod.position.set(inboardX, radius * 0.68, -radius * 0.22);
+    damperRod.scale.set(0.78, 0.72, 0.78);
     pivot.add(damperRod);
     suspensionRods.push(damperRod);
 
@@ -688,8 +692,8 @@ export function syncVehicleRig(
   // Position & orient chassis directly from 6-DOF physics state
   rig.bodyGroup.position.set(state.position.x, state.position.y, state.position.z);
   rig.bodyGroup.quaternion.set(state.quaternion.x, state.quaternion.y, state.quaternion.z, state.quaternion.w);
-  const targetBrakePitch = THREE.MathUtils.clamp(-state.gForceLong * 0.024, 0, 0.075);
-  rig.brakePitch += (targetBrakePitch - rig.brakePitch) * 0.18;
+  const targetBrakePitch = THREE.MathUtils.clamp(-state.gForceLong * 0.0065, -0.018, 0.018);
+  rig.brakePitch += (targetBrakePitch - rig.brakePitch) * 0.11;
   rig.bodyGroup.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), rig.brakePitch));
 
   const qCar = new THREE.Quaternion(state.quaternion.x, state.quaternion.y, state.quaternion.z, state.quaternion.w);

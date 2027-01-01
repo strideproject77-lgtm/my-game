@@ -11,6 +11,7 @@ export interface DrivetrainOutput {
 
 export class TransmissionSim {
   private shiftCooldown = 0;
+  private clutchBlend = 1;
 
   getGearRatio(spec: TransmissionSpec, gear: number): number {
     if (gear === 0) return 0;
@@ -156,13 +157,16 @@ export class TransmissionSim {
     const gearRatio = this.getGearRatio(transmission, gear);
     const totalRatio = gearRatio * transmission.finalDrive;
 
-    // Effective clutch engagement (auto clutch smoothly engages on launch in auto mode)
-    let clutchEngage = 1.0 - clamp(clutchInput, 0, 1);
-    if (shiftingTimer > 0 || gear === 0) {
-      clutchEngage = 0;
-    } else if (autoShift && Math.abs(forwardSpeedMs) < 3.2) {
-      clutchEngage *= clamp(0.18 + throttle * 0.82 + Math.abs(forwardSpeedMs) / 4.2, 0.2, 1.0);
+    // Progressive clutch torque transfer prevents a full-torque step immediately
+    // after a gear change, avoiding the synthetic chassis kick on up/down shifts.
+    let clutchTarget = 1.0 - clamp(clutchInput, 0, 1);
+    if (shiftingTimer > 0 || gear === 0) clutchTarget = 0;
+    else if (autoShift && Math.abs(forwardSpeedMs) < 3.2) {
+      clutchTarget *= clamp(0.18 + throttle * 0.82 + Math.abs(forwardSpeedMs) / 4.2, 0.2, 1.0);
     }
+    const clutchRate = clutchTarget < this.clutchBlend ? 34 : 12;
+    this.clutchBlend += (clutchTarget - this.clutchBlend) * clamp(dt * clutchRate, 0, 1);
+    const clutchEngage = clamp(this.clutchBlend, 0, 1);
 
     // Driven wheel speed determines coupled engine RPM
     let drivenOmega = 0;

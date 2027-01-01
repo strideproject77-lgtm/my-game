@@ -960,6 +960,50 @@ VEHICLE_CATALOG.push({
   }
 });
 
+const performanceDonor = VEHICLE_CATALOG.find((v) => v.id === 'kuroda-zenith-r') ?? zenithBase;
+VEHICLE_CATALOG.push(
+  {
+    ...performanceDonor, id: 'valiant-mustang-gt', name: 'Valiant Stallion GT',
+    maker: 'Valiant Automotive', year: 2026, vehicleClass: 'muscle', drivetrain: 'RWD',
+    massKg: 1690, dragCoefficient: 0.31, frontalAreaM2: 2.24,
+    downforceFrontCoeff: 0.12, downforceRearCoeff: 0.2, baseBrakeTorqueNm: 5200,
+    price: 142000, bodyStyle: 'supercar',
+    description: 'Long-hood V8 grand-touring muscle coupe with rear-drive balance and broad mechanical grip.',
+    dimensions: { length:4.82,width:1.98,height:1.36,wheelbase:2.82,frontTrack:1.67,rearTrack:1.69,frontWheelRadius:0.36,rearWheelRadius:0.37,frontWheelWidth:0.27,rearWheelWidth:0.30,groundClearance:0.12,cgHeight:0.45,frontWeightDist:0.53 },
+    engine: { ...performanceDonor.engine,id:'valiant-v8-50',name:'Valiant 5.0L Naturally Aspirated V8',cylinders:8,displacementL:5,redlineRpm:7200,idleRpm:850,limiterRpm:7450,basePeakTorqueNm:565,peakTorqueRpm:4400,torqueCurve:[[0,.62],[.2,.82],[.42,1],[.68,.98],[.88,.88],[1,.72]],inertia:.23,engineBrakingFactor:1.08,aspiration:'na',maxBoostBar:0,turboSpoolRate:0,soundPitchBase:62,exhaustRasp:.72 },
+    transmission: { ...performanceDonor.transmission,gearRatios:[3.05,2.12,1.56,1.19,.91,.72,.61],reverseRatio:3,finalDrive:3.55,shiftTimeSec:.16,efficiency:.91,diffType:'lsd-2way',diffLockPower:.72,diffLockCoast:.48,awdFrontSplit:0 },
+    suspension: { ...performanceDonor.suspension,frontRestLength:.25,rearRestLength:.26,frontSpringRate:61000,rearSpringRate:65000,frontDamperBump:4400,frontDamperRebound:6200,rearDamperBump:4600,rearDamperRebound:6500,frontAntiRoll:20500,rearAntiRoll:22000,maxSteerAngleDeg:31,ackermann:.72 },
+    defaultTireCompound:'sport',
+    defaultVisual:{paintColor:'#b52b25',paintFinish:'pearl',rimColor:'#20252c',caliperColor:'#f0b33a',windowTint:.5,spoilerStyle:'ducktail',frontBumperStyle:'widebody',sideSkirtStyle:'widebody',hoodStyle:'vented',wheelStyle:'5-spoke',underglowColor:'',headlightTint:'warm',liveryStyle:'none',liveryColor:'#ffffff'}
+  },
+  {
+    ...performanceDonor, id:'bavaria-m4-cs',name:'Bavaria M4 CS',maker:'Bavaria Performance',
+    year:2026,vehicleClass:'sport',drivetrain:'AWD',massKg:1585,dragCoefficient:.29,
+    frontalAreaM2:2.16,downforceFrontCoeff:.2,downforceRearCoeff:.28,baseBrakeTorqueNm:5450,
+    price:198000,bodyStyle:'supercar',
+    description:'Wide-track twin-turbo sport sedan with a planted all-wheel-drive chassis and track-focused aero.',
+    dimensions:{length:4.78,width:1.94,height:1.34,wheelbase:2.86,frontTrack:1.65,rearTrack:1.67,frontWheelRadius:.35,rearWheelRadius:.355,frontWheelWidth:.265,rearWheelWidth:.29,groundClearance:.115,cgHeight:.43,frontWeightDist:.52},
+    engine:{...performanceDonor.engine,id:'bavaria-s58-30',name:'Bavaria 3.0L Twin-Turbo Inline-6',cylinders:6,displacementL:3,redlineRpm:7600,idleRpm:850,limiterRpm:7850,basePeakTorqueNm:520,peakTorqueRpm:3900,torqueCurve:[[0,.56],[.2,.78],[.42,1],[.68,.98],[.88,.9],[1,.78]],inertia:.18,engineBrakingFactor:.96,aspiration:'twin-turbo',maxBoostBar:1.35,turboSpoolRate:5.8,soundPitchBase:78,exhaustRasp:.52},
+    transmission:{...performanceDonor.transmission,gearRatios:[3.25,2.18,1.59,1.23,1,.82,.69],reverseRatio:3.1,finalDrive:3.7,shiftTimeSec:.11,efficiency:.92,diffType:'lsd-1.5way',diffLockPower:.62,diffLockCoast:.38,awdFrontSplit:.38},
+    suspension:{...performanceDonor.suspension,frontRestLength:.235,rearRestLength:.245,frontSpringRate:68000,rearSpringRate:72000,frontDamperBump:4800,frontDamperRebound:6800,rearDamperBump:5000,rearDamperRebound:7000,frontAntiRoll:23500,rearAntiRoll:24500,maxSteerAngleDeg:34,ackermann:.78},
+    defaultTireCompound:'semi-slick',
+    defaultVisual:{paintColor:'#2f4858',paintFinish:'pearl',rimColor:'#15191f',caliperColor:'#d5dce4',windowTint:.56,spoilerStyle:'gt-wing',frontBumperStyle:'aero',sideSkirtStyle:'widebody',hoodStyle:'vented',wheelStyle:'multi-spoke',underglowColor:'',headlightTint:'ice',liveryStyle:'racing-stripe',liveryColor:'#e9eef2'}
+  },
+  {
+    ...performanceDonor,id:'stuttgart-911-turbo',name:'Stuttgart 911 Turbo S',
+    maker:'Stuttgart Fahrzeug',year:2026,vehicleClass:'supercar',drivetrain:'AWD',
+    massKg:1510,dragCoefficient:.285,frontalAreaM2:2.04,downforceFrontCoeff:.19,
+    downforceRearCoeff:.32,baseBrakeTorqueNm:5650,price:246000,bodyStyle:'supercar',
+    description:'Compact rear-engine-inspired all-wheel-drive super GT with a short wheelbase and high-speed stability.',
+    dimensions:{length:4.52,width:1.94,height:1.28,wheelbase:2.48,frontTrack:1.62,rearTrack:1.66,frontWheelRadius:.345,rearWheelRadius:.36,frontWheelWidth:.26,rearWheelWidth:.30,groundClearance:.11,cgHeight:.42,frontWeightDist:.39},
+    engine:{...performanceDonor.engine,id:'stuttgart-flat6-38',name:'Stuttgart 3.8L Twin-Turbo Flat-6',cylinders:6,displacementL:3.8,redlineRpm:7800,idleRpm:880,limiterRpm:8050,basePeakTorqueNm:610,peakTorqueRpm:4200,torqueCurve:[[0,.58],[.2,.8],[.42,1],[.68,.99],[.88,.92],[1,.8]],inertia:.17,engineBrakingFactor:.94,aspiration:'twin-turbo',maxBoostBar:1.42,turboSpoolRate:6.1,soundPitchBase:88,exhaustRasp:.46},
+    transmission:{...performanceDonor.transmission,gearRatios:[3.4,2.25,1.62,1.23,.98,.79,.65],reverseRatio:3.15,finalDrive:3.75,shiftTimeSec:.095,efficiency:.93,diffType:'lsd-1.5way',diffLockPower:.68,diffLockCoast:.42,awdFrontSplit:.32},
+    suspension:{...performanceDonor.suspension,frontRestLength:.22,rearRestLength:.23,frontSpringRate:72000,rearSpringRate:78000,frontDamperBump:5000,frontDamperRebound:7100,rearDamperBump:5300,rearDamperRebound:7400,frontAntiRoll:24500,rearAntiRoll:26500,maxSteerAngleDeg:33,ackermann:.82},
+    defaultTireCompound:'semi-slick',
+    defaultVisual:{paintColor:'#c5c8cc',paintFinish:'metallic',rimColor:'#171a20',caliperColor:'#d62932',windowTint:.52,spoilerStyle:'lip',frontBumperStyle:'aero',sideSkirtStyle:'aero',hoodStyle:'stock',wheelStyle:'deep-dish',underglowColor:'',headlightTint:'ice',liveryStyle:'none',liveryColor:'#ffffff'}
+  }
+);
+
 export function getVehicleSpecById(id: string): VehicleSpec {
   return VEHICLE_CATALOG.find((v) => v.id === id) ?? VEHICLE_CATALOG[0];
 }

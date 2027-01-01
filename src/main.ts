@@ -9,13 +9,20 @@ function installMobileBrowserGuards(): void {
   document.addEventListener('gesturestart', preventGesture, { passive: false } as AddEventListenerOptions);
   document.addEventListener('gesturechange', preventGesture, { passive: false } as AddEventListenerOptions);
   document.addEventListener('gestureend', preventGesture, { passive: false } as AddEventListenerOptions);
+  // iOS Safari may begin pinch zoom before dynamically-created canvas styles apply.
+  const blockMultiTouch = (event: TouchEvent) => {
+    if (event.touches.length > 1 && event.cancelable) event.preventDefault();
+  };
+  document.addEventListener('touchstart', blockMultiTouch, { capture: true, passive: false });
+  document.addEventListener('touchmove', blockMultiTouch, { capture: true, passive: false });
   let lastTapAt = 0;
   document.addEventListener('touchend', (event) => {
-    const target = event.target as HTMLElement | null;
-    if (target?.closest('button, input, textarea, select, [contenteditable="true"]')) return;
     const now = performance.now();
-    if (now - lastTapAt < 360 && event.cancelable) event.preventDefault();
+    if (now - lastTapAt < 420 && event.cancelable) event.preventDefault();
     lastTapAt = now;
+  }, { capture: true, passive: false });
+  document.addEventListener('wheel', (event) => {
+    if (event.ctrlKey && event.cancelable) event.preventDefault();
   }, { capture: true, passive: false });
   document.addEventListener('dragstart', preventGesture, true);
   document.addEventListener('selectstart', (event) => {
