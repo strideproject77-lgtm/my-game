@@ -171,7 +171,7 @@ describe('VehiclePhysics 6-DOF integration', () => {
     const spec = computeVehicleSpec(base, createStockTuning(base));
     const phys = new VehiclePhysics(spec, { x: 0, y: 1.0, z: 0 }, 0);
     for (let i = 0; i < 360; i++) {
-      phys.step({ ...neutralInput, brake: 1 }, defaultAssists, flatWorld, 1 / 120);
+      phys.step({ ...neutralInput, brake: 1, player: true }, defaultAssists, flatWorld, 1 / 120);
     }
     expect(phys.state.gear).toBe(-1);
     expect(phys.state.position.z).toBeLessThan(-1);
