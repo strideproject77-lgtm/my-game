@@ -79,7 +79,7 @@ export class WorldEnvironment {
       const x = (hash2D(i, 71) - 0.5) * 2050;
       const z = (hash2D(i, 72) - 0.5) * 2050;
       const ground = world.sampleHeight(x, z);
-      if (ground.height < -0.2 || ground.surface === 'water') continue;
+      if (ground.height < -0.2) continue;
       if (world.roadNetwork.findNearestRoad(x, z, 24)) continue;
       if (Math.hypot(x - 10, z - 165) < 260) continue;
       if (world.getCollidersNear(x, z, 10).length) continue;
