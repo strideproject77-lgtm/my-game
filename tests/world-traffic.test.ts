@@ -32,14 +32,16 @@ describe('TrafficAI', () => {
     const rear = new TrafficAI(network, 12);
     const first = baseline.getSnapshot()[0];
     const road = network.getRoad(first.roadId)!;
-    const aheadT = (first.t + 14 / road.totalLength) % 1;
-    const behindT = (first.t - 14 / road.totalLength + 1) % 1;
+    const aheadT = (first.t + 9 / road.totalLength) % 1;
+    const behindT = (first.t - 9 / road.totalLength + 1) % 1;
     const ahead = network.getPointInLane(network.sampleRoadAtT(road, aheadT), first.laneOffset);
     const behind = network.getPointInLane(network.sampleRoadAtT(road, behindT), first.laneOffset);
     const far = { x: -10000, y: 0, z: -10000 };
-    baseline.step(0.1, far);
-    blocked.step(0.1, ahead);
-    rear.step(0.1, behind);
+    for (let frame = 0; frame < 8; frame++) {
+      baseline.step(0.1, far);
+      blocked.step(0.1, ahead);
+      rear.step(0.1, behind);
+    }
     const baseSpeed = baseline.getSnapshot()[0].speedMs;
     expect(blocked.getSnapshot()[0].speedMs).toBeLessThan(baseSpeed);
     expect(rear.getSnapshot()[0].speedMs).toBeCloseTo(baseSpeed, 4);
