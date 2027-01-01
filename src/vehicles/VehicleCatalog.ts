@@ -978,7 +978,7 @@ VEHICLE_CATALOG.push(
   },
   {
     ...performanceDonor, id:'bavaria-m4-cs',name:'Bavaria M4 CS',maker:'Bavaria Performance',
-    year:2026,vehicleClass:'sport',drivetrain:'AWD',massKg:1585,dragCoefficient:.29,
+    year:2026,vehicleClass:'track',drivetrain:'AWD',massKg:1585,dragCoefficient:.29,
     frontalAreaM2:2.16,downforceFrontCoeff:.2,downforceRearCoeff:.28,baseBrakeTorqueNm:5450,
     price:198000,bodyStyle:'supercar',
     description:'Wide-track twin-turbo sport sedan with a planted all-wheel-drive chassis and track-focused aero.',
