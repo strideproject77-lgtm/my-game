@@ -253,6 +253,8 @@ export function buildSupercarShape(d: SupercarDimensions, options: SupercarOptio
   const nose = L * 0.5;
   const nw = curve(widthKeys, 0.5) * d.halfWidth;
   const f = floorY(0.4, d);
+  const tail = -L * 0.5;
+  const tw = curve(WIDTH, -0.5) * d.halfWidth;
   slab(parts, 'carbon', [[-d.halfWidth * 0.86, f - 0.035, nose - 0.3], [d.halfWidth * 0.86, f - 0.035, nose - 0.3], [nw * 1.08, f - 0.035, nose + 0.07], [-nw * 1.08, f - 0.035, nose + 0.07]], 0.03);
   slab(parts, 'trim', [[-nw * 0.8, f + 0.015, nose - 0.02], [nw * 0.8, f + 0.015, nose - 0.02], [nw * 0.8, f + 0.015, nose + 0.012], [-nw * 0.8, f + 0.015, nose + 0.012]], (h(0.17) - f) * 0.7);
 
@@ -278,8 +280,6 @@ export function buildSupercarShape(d: SupercarDimensions, options: SupercarOptio
   }
 
   // ---- Rear: light bar, diffuser, exhausts ----
-  const tail = -L * 0.5;
-  const tw = curve(WIDTH, -0.5) * d.halfWidth;
   const face = (kind: PartKind, x0: number, x1: number, y: number, height: number, depth = 0.03) =>
     slab(parts, kind, [[x0, y, tail - depth], [x1, y, tail - depth], [x1, y, tail + 0.01], [x0, y, tail + 0.01]], height);
   face('taillight', -tw * 0.88, tw * 0.88, h(0.535), 0.028);
