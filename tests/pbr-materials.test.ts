@@ -13,7 +13,7 @@ describe('PBR material texture pipeline', () => {
       }
       expect(maps.albedo.colorSpace).toBe(THREE.SRGBColorSpace);
       expect(maps.normal.colorSpace).toBe(THREE.NoColorSpace);
-      expect([...maps.normal.image.data].every(Number.isFinite)).toBe(true);
+      expect(Array.from(maps.normal.image.data as Uint8Array).every(Number.isFinite)).toBe(true);
     }
   });
   it('reuses cached maps and binds albedo, normal, roughness, metalness, AO and clearcoat channels', () => {
