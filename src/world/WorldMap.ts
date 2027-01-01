@@ -223,24 +223,33 @@ export class WorldMap {
     this.colliders.push({ minX: 16, maxX: 36, minY: garageY, maxY: garageY + 9, minZ: 25, maxZ: 39, kind: 'building' });
   }
 
-  private indexColliders(): void {
-    for (const c of this.colliders) {
-      const minCx = Math.floor(c.minX / this.colliderCell);
-      const maxCx = Math.floor(c.maxX / this.colliderCell);
-      const minCz = Math.floor(c.minZ / this.colliderCell);
-      const maxCz = Math.floor(c.maxZ / this.colliderCell);
-      for (let cx = minCx; cx <= maxCx; cx++) {
-        for (let cz = minCz; cz <= maxCz; cz++) {
-          const key = `${cx},${cz}`;
-          let arr = this.colliderGrid.get(key);
-          if (!arr) {
-            arr = [];
-            this.colliderGrid.set(key, arr);
-          }
-          arr.push(c);
+  public registerEnvironmentColliders(colliders: BuildingCollider[]): void {
+    for (const collider of colliders) {
+      this.colliders.push(collider);
+      this.indexCollider(collider);
+    }
+  }
+
+  private indexCollider(c: BuildingCollider): void {
+    const minCx = Math.floor(c.minX / this.colliderCell);
+    const maxCx = Math.floor(c.maxX / this.colliderCell);
+    const minCz = Math.floor(c.minZ / this.colliderCell);
+    const maxCz = Math.floor(c.maxZ / this.colliderCell);
+    for (let cx = minCx; cx <= maxCx; cx++) {
+      for (let cz = minCz; cz <= maxCz; cz++) {
+        const key = String(cx) + "," + String(cz);
+        let arr = this.colliderGrid.get(key);
+        if (!arr) {
+          arr = [];
+          this.colliderGrid.set(key, arr);
         }
+        arr.push(c);
       }
     }
+  }
+
+  private indexColliders(): void {
+    for (const c of this.colliders) this.indexCollider(c);
   }
 
   public getCollidersNear(x: number, z: number, radius: number): BuildingCollider[] {

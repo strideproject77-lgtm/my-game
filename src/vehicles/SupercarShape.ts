@@ -184,8 +184,12 @@ export function buildSupercarShape(d: SupercarDimensions, options: SupercarOptio
   }
 
   // ---- Canopy: low, forward-set cockpit fading into the engine cover ----
-  const ROOF: Key[] = [[-0.3, 0.655], [-0.18, 0.8], [-0.07, 0.975], [0.01, 1.0], [0.07, 0.95], [0.16, 0.73], [0.23, 0.52]];
-  const BASE_W: Key[] = [[-0.3, 0.3], [-0.18, 0.5], [0.0, 0.66], [0.12, 0.65], [0.23, 0.48]];
+  const ROOF: Key[] = d.profile === 'muscle'
+    ? [[-0.34, 0.58], [-0.25, 0.76], [-0.15, 0.94], [-0.055, 1.0], [0.045, 0.94], [0.15, 0.72], [0.25, 0.48]]
+    : [[-0.3, 0.655], [-0.18, 0.8], [-0.07, 0.975], [0.01, 1.0], [0.07, 0.95], [0.16, 0.73], [0.23, 0.52]];
+  const BASE_W: Key[] = d.profile === 'muscle'
+    ? [[-0.34, 0.32], [-0.25, 0.5], [-0.12, 0.67], [0.0, 0.67], [0.13, 0.56], [0.25, 0.42]]
+    : [[-0.3, 0.3], [-0.18, 0.5], [0.0, 0.66], [0.12, 0.65], [0.23, 0.48]];
   const canopy: Point[][] = [];
   for (let i = 0; i <= 80; i++) {
     const t = -0.3 + (i / 80) * 0.53;
@@ -251,6 +255,27 @@ export function buildSupercarShape(d: SupercarDimensions, options: SupercarOptio
   const f = floorY(0.4, d);
   slab(parts, 'carbon', [[-d.halfWidth * 0.86, f - 0.035, nose - 0.3], [d.halfWidth * 0.86, f - 0.035, nose - 0.3], [nw * 1.08, f - 0.035, nose + 0.07], [-nw * 1.08, f - 0.035, nose + 0.07]], 0.03);
   slab(parts, 'trim', [[-nw * 0.8, f + 0.015, nose - 0.02], [nw * 0.8, f + 0.015, nose - 0.02], [nw * 0.8, f + 0.015, nose + 0.012], [-nw * 0.8, f + 0.015, nose + 0.012]], (h(0.17) - f) * 0.7);
+
+  if (d.profile === 'muscle') {
+    const grilleY = h(0.31);
+    slab(parts, 'trim', [[-nw*0.62,grilleY,nose-0.035],[nw*0.62,grilleY,nose-0.035],[nw*0.62,grilleY,nose+0.012],[-nw*0.62,grilleY,nose+0.012]], h(0.405)-grilleY);
+    for (const sx of [-1, 1]) {
+      const lampX = sx * nw * 0.73;
+      for (let bar = 0; bar < 3; bar++) {
+        const x = lampX + sx * (bar - 1) * 0.052;
+        slab(parts, 'headlight', [[x-0.014,h(0.43),nose-0.015],[x+0.014,h(0.43),nose-0.015],[x+0.014,h(0.51),nose+0.018],[x-0.014,h(0.51),nose+0.018]], 0.018);
+      }
+      slab(parts, 'trim', [[sx*nw*0.89,h(0.48),L*0.19],[sx*nw*0.98,h(0.48),L*0.19],[sx*nw*0.98,h(0.54),L*0.12],[sx*nw*0.89,h(0.54),L*0.12]], 0.018);
+      for (let bar = 0; bar < 3; bar++) {
+        const x = sx * (tw * (0.58 + bar * 0.075));
+        slab(parts, 'taillight', [[x-0.022,h(0.47),tail-0.018],[x+0.022,h(0.47),tail-0.018],[x+0.022,h(0.57),tail+0.018],[x-0.022,h(0.57),tail+0.018]], 0.024);
+      }
+    }
+    for (const sx of [-1, 1]) {
+      const x = sx * d.halfWidth * 0.31;
+      slab(parts, 'paint', [[x-0.055,h(0.57),L*0.19],[x+0.055,h(0.57),L*0.19],[x+0.055,h(0.595),L*0.43],[x-0.055,h(0.595),L*0.43]], 0.018);
+    }
+  }
 
   // ---- Rear: light bar, diffuser, exhausts ----
   const tail = -L * 0.5;

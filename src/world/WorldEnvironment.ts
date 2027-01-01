@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { applyPBRMaps } from '../graphics/PBRMaterialLibrary.ts';
 import { hash2D } from '../core/math.ts';
 import { WorldMap } from './WorldMap.ts';
+import type { BuildingCollider } from '../core/types.ts';
 import { createBoulderCluster, createRockGeometry, createTreeGeometry } from './ProceduralGeometry.ts';
 
 export interface WorldEnvironmentStats {
@@ -82,6 +83,7 @@ export class WorldEnvironment {
 
   private buildRockFields(world: WorldMap): void {
     const matrices: THREE.Matrix4[] = [];
+    const colliders: BuildingCollider[] = [];
     const dummy = new THREE.Object3D();
     for (let i = 0; i < 420; i++) {
       const x = (hash2D(i, 71) - 0.5) * 2050;
@@ -100,7 +102,12 @@ export class WorldEnvironment {
         hash2D(i, 77) * Math.PI * 2,
         (hash2D(i, 78) - 0.5) * 0.34
       ));
+      const halfX = scale * (0.8 + hash2D(i, 74) * 0.7) * 0.92;
+      const halfZ = scale * (0.8 + hash2D(i, 76) * 0.7) * 0.92;
+      const rockHeight = scale * (0.55 + hash2D(i, 75) * 0.9);
+      colliders.push({ minX: x-halfX, maxX: x+halfX, minY: ground.height, maxY: ground.height+rockHeight, minZ: z-halfZ, maxZ: z+halfZ, kind: 'wall' });
     }
+    world.registerEnvironmentColliders(colliders);
 
     const rockGeo = this.geometry(createRockGeometry({ seed: 71, detail: 3, roughness: 0.29, overhang: 0.2 }));
     const rockMat = this.material(0x77766e, 0.98, 0.01, 'rock');
@@ -112,6 +119,7 @@ export class WorldEnvironment {
     const conifers: THREE.Matrix4[] = [];
     const broadleaf: THREE.Matrix4[] = [];
     const cedar: THREE.Matrix4[] = [];
+    const colliders: BuildingCollider[] = [];
     const dummy = new THREE.Object3D();
     for (let i = 0; i < 1120; i++) {
       const x = (hash2D(i, 121) - 0.5) * 2040;
@@ -130,11 +138,14 @@ export class WorldEnvironment {
         scale * (0.84 + hash2D(i, 126) * 0.28),
         yaw,
         (hash2D(i, 127) - 0.5) * 0.08);
+      const trunkRadius = 0.52 * scale;
+      colliders.push({ minX: x-trunkRadius, maxX: x+trunkRadius, minY: ground.height, maxY: ground.height+5.8*scale, minZ: z-trunkRadius, maxZ: z+trunkRadius, kind: 'pillar' });
       const type = hash2D(i, 128);
       if (type < 0.42) conifers.push(matrix);
       else if (type < 0.68) cedar.push(matrix);
       else broadleaf.push(matrix);
     }
+    world.registerEnvironmentColliders(colliders);
     const coniferGeo = this.geometry(createTreeGeometry({ form: 'conifer', height: 10, seed: 41 }));
     const cedarGeo = this.geometry(createTreeGeometry({ form: 'cedar', height: 10, seed: 83 }));
     const broadleafGeo = this.geometry(createTreeGeometry({ form: 'broadleaf', height: 10, seed: 127 }));

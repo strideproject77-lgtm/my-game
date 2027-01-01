@@ -208,6 +208,19 @@ describe('VehiclePhysics 6-DOF integration', () => {
     expect(phys.audioEvents.collisionIntensity).toBeGreaterThan(0);
   });
 
+  it('prevents a fast-moving car from tunnelling through a narrow roadside tree trunk', () => {
+    const base = getVehicleSpecById('akira-s90');
+    const spec = computeVehicleSpec(base, createStockTuning(base));
+    const trunk: BuildingCollider = { minX: -0.24, maxX: 0.24, minY: 0, maxY: 6.5, minZ: 1.1, maxZ: 1.55, kind: 'pillar' };
+    const worldWithTree: PhysicsWorldQuery = { ...flatWorld, getCollidersNear: () => [trunk] };
+    const phys = new VehiclePhysics(spec, { x: 0, y: 1.0, z: 0 }, 0);
+    phys.state.velocity.z = 95;
+    phys.step(neutralInput, defaultAssists, worldWithTree, 1 / 40);
+    expect(phys.state.position.z).toBeLessThan(3.9);
+    expect(phys.state.velocity.z).toBeLessThan(95);
+    expect(Number.isFinite(phys.state.position.z)).toBe(true);
+  });
+
   it('resolves building collisions without NaN or penetration explosion', () => {
     const base = getVehicleSpecById('akira-s90');
     const spec = computeVehicleSpec(base, createStockTuning(base));

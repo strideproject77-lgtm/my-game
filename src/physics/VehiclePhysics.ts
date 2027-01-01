@@ -747,7 +747,9 @@ export class VehiclePhysics {
     nextOmegaLocal.z = clamp(nextOmegaLocal.z, -3.8, 3.8);
 
     s.angularVelocity = quatRotateVec(s.quaternion, nextOmegaLocal);
-    s.position = v3Add(s.position, v3Scale(s.velocity, clampedDt));
+    const previousPosition = { ...s.position };
+    const integratedTarget = v3Add(s.position, v3Scale(s.velocity, clampedDt));
+    s.position = integratedTarget;
     s.quaternion = quatIntegrateWorld(s.quaternion, s.angularVelocity, clampedDt);
 
     // Four-corner suspension support: prevent the chassis from sinking through the
@@ -796,21 +798,35 @@ export class VehiclePhysics {
 
     // Oriented-box vs AABB collision: catches the nose/tail and side of the car,
     // while avoiding the oversized circular footprint that traps cars at corners.
-    const colliders = world.getCollidersNear(s.position.x, s.position.z, broadPhaseRadius + 10);
-    for (const box of colliders) {
-      if (s.position.y > box.maxY + 0.5 || s.position.y + 1.2 < box.minY) continue;
-      const contact = vehicleAabbContact(
-        s.position.x,
-        s.position.z,
-        nextRightWorld,
-        nextFwdWorld,
-        halfWidth + 0.08,
-        halfLength + 0.12,
-        box
-      );
-      if (contact && contact.penetration > 0) {
-        this.resolveCollision(contact.normal, Math.min(contact.penetration, 2.5), 0.22, 0.34);
+    // Continuous collision sampling prevents fast cars tunnelling through narrow trunks and rocks.
+    const travelX = integratedTarget.x - previousPosition.x;
+    const travelZ = integratedTarget.z - previousPosition.z;
+    const collisionSteps = Math.max(1, Math.ceil(Math.hypot(travelX, travelZ) / 0.32));
+    let contactResolved = false;
+    for (let step = 1; step <= collisionSteps; step++) {
+      const t = step / collisionSteps;
+      const sampleX = previousPosition.x + travelX * t;
+      const sampleZ = previousPosition.z + travelZ * t;
+      s.position.x = sampleX;
+      s.position.z = sampleZ;
+      const colliders = world.getCollidersNear(sampleX, sampleZ, broadPhaseRadius + 1);
+      const vehicleBottom = s.position.y - spec.base.dimensions.cgHeight - 0.18;
+      const vehicleTop = s.position.y + spec.base.dimensions.height - spec.base.dimensions.cgHeight;
+      for (const box of colliders) {
+        if (vehicleTop < box.minY || vehicleBottom > box.maxY) continue;
+        const contact = vehicleAabbContact(sampleX, sampleZ, nextRightWorld, nextFwdWorld, halfWidth + 0.08, halfLength + 0.12, box);
+        if (!contact || contact.penetration <= 0) continue;
+        let normal = contact.normal;
+        if (s.velocity.x * normal.x + s.velocity.z * normal.z > 0) normal = { x: -normal.x, y: 0, z: -normal.z };
+        this.resolveCollision(normal, Math.min(contact.penetration + 0.025, 2.5), 0.16, 0.48);
+        contactResolved = true;
+        break;
       }
+      if (contactResolved) break;
+    }
+    if (!contactResolved) {
+      s.position.x = integratedTarget.x;
+      s.position.z = integratedTarget.z;
     }
 
     // Telemetry updates
