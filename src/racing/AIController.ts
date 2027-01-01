@@ -72,8 +72,6 @@ export class AIController {
 
     // Steering angle to target
     const desiredHeading = Math.atan2(targetPos.x - state.position.x, targetPos.z - state.position.z);
-    const fwdX = 2 * (state.quaternion.x * state.quaternion.z + state.quaternion.w * state.quaternion.y);
-    const fwdZ = 1 - 2 * (state.quaternion.x * state.quaternion.x + state.quaternion.y * state.quaternion.y);
     const carHeading = Math.atan2(fwdX, fwdZ);
     // The chase camera faces +Z: screen-right is world -X and therefore negative yaw.
     const err = normalizeAngle(desiredHeading - carHeading);
