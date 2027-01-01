@@ -39,14 +39,13 @@ describe('RoadNetwork & WorldMap', () => {
     expect(hit!.penetration).toBeGreaterThan(0);
   });
 
-  it('detects guardrail wall contact on touge edges', () => {
+  it('keeps ordinary touge roads open without artificial guardrail collisions', () => {
     const map = new WorldMap();
     const touge = map.roadNetwork.getRoad('touge-pass')!;
     const s = map.roadNetwork.sampleRoadAtT(touge, 0.35);
     const edgeOffset = touge.width * 0.5 + 0.1;
     const hit = map.getRoadWallCollision(s.x + s.nx * edgeOffset, s.z + s.nz * edgeOffset, 1.1);
-    expect(hit).not.toBeNull();
-    expect(hit!.penetration).toBeGreaterThan(0);
+    expect(hit).toBeNull();
   });
 });
 
