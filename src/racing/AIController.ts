@@ -33,16 +33,30 @@ export class AIController {
     const targetT = this.road.closed ? (this.progressT + dT) % 1 : Math.min(0.99, this.progressT + dT);
     const targetSample = this.roadNetwork.sampleRoadAtT(this.road, targetT);
 
-    // Subtle overtaking lateral adjustment if another car is directly ahead
+    // Only react to cars actually ahead and overlapping our lane. Choose the
+    // clearer side instead of oscillating whenever any nearby car is detected.
     let dynamicOffset = this.laneOffset;
-    for (const rp of allRacersPos) {
-      const dx = rp.x - state.position.x;
-      const dz = rp.z - state.position.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist > 3.5 && dist < 14) {
-        dynamicOffset += dynamicOffset > 0 ? -3.2 : 3.2;
-        break;
-      }
+    const fwdX = 2 * (state.quaternion.x * state.quaternion.z + state.quaternion.w * state.quaternion.y);
+    const fwdZ = 1 - 2 * (state.quaternion.x * state.quaternion.x + state.quaternion.y * state.quaternion.y);
+    const rightX = fwdZ;
+    const rightZ = -fwdX;
+    let blockedAhead = false;
+    let leftClearance = this.road.width * 0.34;
+    let rightClearance = this.road.width * 0.34;
+    for (const racer of allRacersPos) {
+      const dx = racer.x - state.position.x;
+      const dz = racer.z - state.position.z;
+      const longitudinal = dx * fwdX + dz * fwdZ;
+      const lateral = dx * rightX + dz * rightZ;
+      if (longitudinal < 0.5 || longitudinal > 16 || Math.abs(lateral) > 3.1) continue;
+      blockedAhead = true;
+      if (lateral >= 0) rightClearance = Math.min(rightClearance, Math.max(0, Math.abs(lateral) - 3.0));
+      else leftClearance = Math.min(leftClearance, Math.max(0, Math.abs(lateral) - 3.0));
+    }
+    if (blockedAhead) {
+      const preferRight = rightClearance > leftClearance;
+      const avoidance = preferRight ? 3.0 : -3.0;
+      dynamicOffset = this.laneOffset + avoidance;
     }
     const halfSafe = this.road.width * 0.34;
     dynamicOffset = Math.max(-halfSafe, Math.min(halfSafe, dynamicOffset));

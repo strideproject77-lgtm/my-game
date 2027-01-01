@@ -71,6 +71,7 @@ export class TransmissionSim {
     shiftDownReq: boolean;
     transmissionHealth: number;
     reverseExitRequest?: boolean;
+    allowAutoReverse?: boolean;
     dt: number;
   }): DrivetrainOutput {
     const {
@@ -115,7 +116,7 @@ export class TransmissionSim {
 
     // Automatic transmission shifting logic driven by road-speed equivalent RPM (prevents wheelspin gear-hunting!)
     if (autoShift && shiftingTimer <= 0 && this.shiftCooldown <= 0) {
-      if (Math.abs(forwardSpeedMs) < 0.8 && brake > 0.25 && throttle < 0.1) {
+      if (params.allowAutoReverse !== false && Math.abs(forwardSpeedMs) < 0.8 && brake > 0.25 && throttle < 0.1) {
         if (gear !== -1) {
           gear = -1;
           shiftingTimer = transmission.shiftTimeSec * 1.1;

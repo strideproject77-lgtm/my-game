@@ -161,7 +161,7 @@ describe('VehiclePhysics 6-DOF integration', () => {
     // Brake hard for 2.6s and verify realistic ABS stopping deceleration
     const speedBeforeBrake = phys.state.speedKmh;
     for (let i = 0; i < 312; i++) {
-      phys.step({ ...neutralInput, brake: 1 }, defaultAssists, flatWorld, 1 / 120);
+      phys.step({ ...neutralInput, brake: 1, player: true }, defaultAssists, flatWorld, 1 / 120);
     }
     expect(phys.state.speedKmh).toBeLessThan(speedBeforeBrake * 0.35);
   });
@@ -175,6 +175,18 @@ describe('VehiclePhysics 6-DOF integration', () => {
     }
     expect(phys.state.gear).toBe(-1);
     expect(phys.state.position.z).toBeLessThan(-1);
+  });
+
+
+  it('keeps non-player AI braking in forward gear instead of selecting reverse', () => {
+    const base = getVehicleSpecById('akira-s90');
+    const spec = computeVehicleSpec(base, createStockTuning(base));
+    const phys = new VehiclePhysics(spec, { x: 0, y: 1.0, z: 0 }, 0);
+    for (let i = 0; i < 360; i++) {
+      phys.step({ ...neutralInput, brake: 1 }, defaultAssists, flatWorld, 1 / 120);
+    }
+    expect(phys.state.gear).toBe(1);
+    expect(phys.state.forwardSpeedMs).toBeGreaterThan(-0.1);
   });
 
   it('resolves building collisions without NaN or penetration explosion', () => {

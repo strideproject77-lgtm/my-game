@@ -276,7 +276,7 @@ export class VehiclePhysics {
     // Smart reverse handling when in automatic mode and stopped/reversing
     let effectiveThrottle = clamp(input.throttle, 0, 1);
     let effectiveBrake = clamp(input.brake, 0, 1);
-    if (assists.transmissionMode === 'auto' && s.gear === -1) {
+    if (input.player && assists.transmissionMode === 'auto' && s.gear === -1) {
       // Pressing brake (S/Down) drives backwards; pressing throttle (W/Up) brakes forward to shift back to D
       if (input.brake > 0.05 && input.throttle < 0.05) {
         effectiveThrottle = input.brake;
@@ -435,7 +435,8 @@ export class VehiclePhysics {
       autoShift: assists.transmissionMode === 'auto',
       shiftUpReq: input.shiftUpPressed,
       shiftDownReq: input.shiftDownPressed,
-      reverseExitRequest: input.throttle > 0.05,
+      reverseExitRequest: input.player === true && input.throttle > 0.05,
+      allowAutoReverse: input.player === true,
       transmissionHealth: s.transmissionHealth,
       dt: clampedDt
     });
