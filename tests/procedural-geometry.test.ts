@@ -22,7 +22,7 @@ describe('procedural world geometry', () => {
   it('creates displaced rock surfaces with vertex color and stable topology', () => {
     const rock = createRockGeometry({ seed: 99, detail: 3, roughness: 0.3, overhang: 0.2 });
     expect(rock.getAttribute('color').count).toBe(rock.getAttribute('position').count);
-    expect(rock.index?.count).toBeGreaterThan(500);
+    expect(rock.getAttribute('position').count).toBeGreaterThan(500);
     expect(rock.boundingBox?.max.y).toBeGreaterThan(0);
     rock.dispose();
     const cluster = createBoulderCluster(17, 2.5);
