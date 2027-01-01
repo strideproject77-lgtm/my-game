@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { photoTexture } from '../graphics/Assets.ts';
 import { applyPBRMaps } from '../graphics/PBRMaterialLibrary.ts';
 import { hash2D } from '../core/math.ts';
 import type { RaceDefinition } from '../core/types.ts';
@@ -273,8 +274,8 @@ export class WorldStreaming {
         : nearRoad || sample.surface === 'gravel' ? 2 : 0;
       if (kind === 2) color.setHex(sample.height < WATER_LEVEL + 1.0 ? 0xc0a77f : 0x898477);
       else if (kind === 1) color.setHex(0x8b9695);
-      else if (sample.height > 32) color.setHex(0x78906c);
-      else color.setHex(0x9bb27b);
+      else if (sample.height > 32) color.setHex(0xb9c4a8);
+      else color.setHex(0xe4e8d8);
       colors[i * 3] = color.r;
       colors[i * 3 + 1] = color.g;
       colors[i * 3 + 2] = color.b;
@@ -290,6 +291,12 @@ export class WorldStreaming {
       applyPBRMaps(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0.015 }), 'rock', { normalScale: 0.82, aoIntensity: 0.88 }),
       applyPBRMaps(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.99, metalness: 0.0 }), 'gravel', { normalScale: 0.92, aoIntensity: 0.9 })
     ];
+
+    const grassPhoto = photoTexture('grass.jpg');
+    if (grassPhoto) {
+      terrainMaterials[0].map = grassPhoto;
+      terrainMaterials[0].metalnessMap = null;
+    }
 
     const sourceIndex = terrainGeo.getIndex();
     if (sourceIndex) {
@@ -313,7 +320,7 @@ export class WorldStreaming {
       for (let materialIndex = 0; materialIndex < batches.length; materialIndex++) {
         const indices = batches[materialIndex];
         const start = merged.length;
-        merged.push(...indices);
+        for (const index of indices) merged.push(index); // spread overflows the call stack on large batches
         if (indices.length) terrainGeo.addGroup(start, indices.length, materialIndex);
       }
       terrainGeo.setIndex(merged);
@@ -332,6 +339,8 @@ export class WorldStreaming {
       transparent: true,
       opacity: 0.88
     });
+    const ripples = photoTexture('water_n.jpg', 90, 90, false);
+    if (ripples) waterMat.normalMap = ripples;
     this.waterMesh = new THREE.Mesh(waterGeo, waterMat);
     this.waterMesh.position.y = WATER_LEVEL;
     this.group.add(this.waterMesh);
@@ -339,19 +348,21 @@ export class WorldStreaming {
     // 3. Roads with textured PBR surfaces
     const asphaltMat = applyPBRMaps(new THREE.MeshStandardMaterial({
       map: makeAsphaltTexture(false, false),
-      roughness: 0.72,
-      metalness: 0.12
-    }), 'asphalt', { albedo: false, normalScale: 0.68 });
+      roughness: 0.9,
+      metalness: 0.0
+    }), 'asphalt', { albedo: false, normalScale: 0.28 });
     const circuitMat = applyPBRMaps(new THREE.MeshStandardMaterial({
       map: makeAsphaltTexture(true, false),
-      roughness: 0.58,
-      metalness: 0.16
-    }), 'circuit-asphalt', { albedo: false, normalScale: 0.55 });
+      roughness: 0.82,
+      metalness: 0.0
+    }), 'circuit-asphalt', { albedo: false, normalScale: 0.24 });
     const gravelMat = applyPBRMaps(new THREE.MeshStandardMaterial({
       map: makeAsphaltTexture(false, true),
       roughness: 0.96,
       metalness: 0.02
     }), 'gravel', { albedo: false, normalScale: 0.92 });
+    // Let the scalar values rule; the noise maps would multiply metalness to near zero and vary gloss in blotches.
+    for (const mat of [asphaltMat, circuitMat]) mat.metalnessMap = mat.roughnessMap = null;
     this.roadMaterials.push(asphaltMat, circuitMat);
 
     const shoulderMat = applyPBRMaps(new THREE.MeshStandardMaterial({
@@ -624,6 +635,14 @@ export class WorldStreaming {
       this.group.add(building);
     }
 
+    const brick = photoTexture('brick.jpg', 4, 2);
+    if (brick) {
+      warehouseMat.map = brick;
+      warehouseMat.color.set(0xb8b2ac);
+      warehouseMat.metalness = 0.05;
+      warehouseMat.roughness = 0.85;
+    }
+
     // 5. Japanese vermilion Torii gates marking the Shrine Forest Trail entrance
     const toriiMat = new THREE.MeshStandardMaterial({ color: 0xc92a2a, roughness: 0.45 });
     for (const spot of [
@@ -646,62 +665,6 @@ export class WorldStreaming {
       torii.position.set(spot.x, y, spot.z);
       torii.rotation.y = spot.yaw;
       this.group.add(torii);
-    }
-
-    // 6. GPU Instanced cedar & sakura cherry-blossom trees across hills and avenues
-    const trunkMats: THREE.Matrix4[] = [];
-    const cedarMats: THREE.Matrix4[] = [];
-    const sakuraMats: THREE.Matrix4[] = [];
-
-    for (let i = 0; i < 650; i++) {
-      const rx = (hash2D(i, 1) - 0.5) * 1850;
-      const rz = (hash2D(i, 2) - 0.5) * 1850;
-      const sample = worldMap.sampleHeight(rx, rz);
-      if (sample.height < WATER_LEVEL + 1.5) continue;
-      if (sample.surface !== 'grass') continue;
-      if (worldMap.roadNetwork.findNearestRoad(rx, rz, 18)) continue;
-      if (Math.hypot(rx - 10, rz - 165) < 42) continue;
-
-      const s = 0.75 + hash2D(i, 3) * 1.15;
-      dummy.position.set(rx, sample.height + 2.4 * s, rz);
-      dummy.rotation.set(0, hash2D(i, 4) * Math.PI * 2, 0);
-      dummy.scale.set(s, s, s);
-      dummy.updateMatrix();
-      trunkMats.push(dummy.matrix.clone());
-
-      const isSakura = hash2D(i, 5) > 0.72;
-      dummy.position.set(rx, sample.height + (isSakura ? 5.8 : 6.4) * s, rz);
-      dummy.updateMatrix();
-      if (isSakura) sakuraMats.push(dummy.matrix.clone());
-      else cedarMats.push(dummy.matrix.clone());
-    }
-
-    if (trunkMats.length > 0) {
-      const trunkInst = new THREE.InstancedMesh(
-        new THREE.CylinderGeometry(0.32, 0.48, 5, 6),
-        new THREE.MeshStandardMaterial({ color: 0x4b3828, roughness: 0.95 }),
-        trunkMats.length
-      );
-      trunkMats.forEach((m, i) => trunkInst.setMatrixAt(i, m));
-      this.group.add(trunkInst);
-    }
-    if (cedarMats.length > 0) {
-      const cedarInst = new THREE.InstancedMesh(
-        new THREE.ConeGeometry(2.8, 7.6, 7),
-        new THREE.MeshStandardMaterial({ color: 0x204728, roughness: 0.9 }),
-        cedarMats.length
-      );
-      cedarMats.forEach((m, i) => cedarInst.setMatrixAt(i, m));
-      this.group.add(cedarInst);
-    }
-    if (sakuraMats.length > 0) {
-      const sakuraInst = new THREE.InstancedMesh(
-        new THREE.DodecahedronGeometry(3.1, 1),
-        new THREE.MeshStandardMaterial({ color: 0xf4a8bc, roughness: 0.78 }),
-        sakuraMats.length
-      );
-      sakuraMats.forEach((m, i) => sakuraInst.setMatrixAt(i, m));
-      this.group.add(sakuraInst);
     }
 
     // 7. Landmark beacon rings (Garage, Showroom, Workshop, Circuit, Overlook)
@@ -730,10 +693,12 @@ export class WorldStreaming {
   }
 
   public updateEnvironment(wetness: number, nightFactor: number): void {
+    const waves = (this.waterMesh.material as THREE.MeshStandardMaterial).normalMap;
+    if (waves) waves.offset.set((performance.now() * 0.000012) % 1, (performance.now() * 0.000007) % 1);
     // Wet roads become glossy & reflective in rain
     for (const mat of this.roadMaterials) {
-      mat.roughness = 0.72 - wetness * 0.56;
-      mat.metalness = 0.12 + wetness * 0.28;
+      mat.roughness = 0.9 - wetness * 0.72;
+      mat.metalness = wetness * 0.3;
     }
 
     // Streetlamps & neon city signage brighten dynamically at night

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { attachTrafficModel } from '../vehicles/CarModel.ts';
 import type { Vec3 } from '../core/types.ts';
 import { RoadDef, RoadNetwork } from './RoadNetwork.ts';
 
@@ -30,6 +31,7 @@ function createTrafficCarMesh(colorHex: number): THREE.Group {
   headlights.position.set(0, 0.74, 2.18); g.add(headlights);
   const tailLights = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, 0.08), tailLightMat);
   tailLights.position.set(0, 0.74, -2.18); g.add(tailLights);
+  attachTrafficModel(g, colorHex);
   return g;
 }
 

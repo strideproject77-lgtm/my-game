@@ -3,7 +3,8 @@ import { applyPBRMaps } from '../graphics/PBRMaterialLibrary.ts';
 import { hash2D } from '../core/math.ts';
 import { WorldMap } from './WorldMap.ts';
 import type { BuildingCollider } from '../core/types.ts';
-import { createBoulderCluster, createRockGeometry, createTreeGeometry } from './ProceduralGeometry.ts';
+import { createRockGeometry } from './ProceduralGeometry.ts';
+import { createCrownGeometry, createFoliageMaterial, createTrunkGeometry } from './Foliage.ts';
 
 export interface WorldEnvironmentStats {
   rocks: number;
@@ -146,15 +147,21 @@ export class WorldEnvironment {
       else broadleaf.push(matrix);
     }
     world.registerEnvironmentColliders(colliders);
-    const coniferGeo = this.geometry(createTreeGeometry({ form: 'conifer', height: 10, seed: 41 }));
-    const cedarGeo = this.geometry(createTreeGeometry({ form: 'cedar', height: 10, seed: 83 }));
-    const broadleafGeo = this.geometry(createTreeGeometry({ form: 'broadleaf', height: 10, seed: 127 }));
-    const coniferMat = this.material(0x31513a, 0.96, 0, 'grass');
-    const cedarMat = this.material(0x3c6342, 0.96, 0, 'grass');
-    const broadleafMat = this.material(0x527b43, 0.98, 0, 'grass');
-    this.addInstances(coniferGeo, coniferMat, conifers);
-    this.addInstances(cedarGeo, cedarMat, cedar);
-    this.addInstances(broadleafGeo, broadleafMat, broadleaf);
+    const bark = this.material(0x5a4636, 0.95, 0, 'wood');
+    const pineTrunk = this.geometry(createTrunkGeometry('pine'));
+    const oakTrunk = this.geometry(createTrunkGeometry('oak'));
+    this.addInstances(pineTrunk, bark, conifers);
+    this.addInstances(oakTrunk, bark, [...cedar, ...broadleaf]);
+    const crown = (form: 'pine' | 'oak' | 'sakura', seed: number, matrices: THREE.Matrix4[]) => {
+      const material = createFoliageMaterial(form);
+      this.ownedMaterials.push(material);
+      const mesh = this.addInstances(this.geometry(createCrownGeometry(form, seed)), material, matrices);
+      if (mesh) mesh.castShadow = true;
+    };
+    crown('pine', 41, conifers);
+    crown('oak', 83, cedar);
+    crown('oak', 127, broadleaf.filter((_, i) => i % 5 !== 0));
+    crown('sakura', 151, broadleaf.filter((_, i) => i % 5 === 0));
     this.stats.conifers = conifers.length;
     this.stats.broadleafTrees = cedar.length + broadleaf.length;
   }
@@ -179,10 +186,37 @@ export class WorldEnvironment {
         hash2D(i, 87) * Math.PI * 2
       ));
     }
-    const shrubGeo = this.geometry(new THREE.DodecahedronGeometry(1, 0));
-    const shrubMat = this.material(0x355b32, 1, 0, 'grass');
-    this.addInstances(shrubGeo, shrubMat, matrices);
+    const shrubMat = createFoliageMaterial('bush');
+    this.ownedMaterials.push(shrubMat);
+    this.addInstances(this.geometry(createCrownGeometry('bush', 7)), shrubMat, matrices);
+    this.buildGrassTufts(world);
     this.stats.shrubs = matrices.length;
+  }
+
+  /** Dense grass along the road edges, where the camera actually sees it. */
+  private buildGrassTufts(world: WorldMap): void {
+    const matrices: THREE.Matrix4[] = [];
+    const dummy = new THREE.Object3D();
+    let n = 0;
+    for (const road of world.roadNetwork.roads) {
+      if (road.surface === 'tunnel' || road.surface === 'circuit') continue;
+      for (const s of road.samples) {
+        for (let k = 0; k < 4; k++, n++) {
+          const side = k % 2 ? 1 : -1;
+          const offset = (road.width * 0.5 + 3.2 + hash2D(n, 201) * 11) * side;
+          const x = s.x + s.nx * offset + (hash2D(n, 202) - 0.5) * 4;
+          const z = s.z + s.nz * offset + (hash2D(n, 203) - 0.5) * 4;
+          const ground = world.sampleHeight(x, z);
+          if (ground.surface !== 'grass' || Math.abs(ground.height - s.y) > 3) continue;
+          if (world.roadNetwork.findNearestRoad(x, z, 2.8)) continue;
+          const scale = 0.45 + hash2D(n, 204) * 0.5;
+          matrices.push(this.makeTransform(dummy, x, ground.height - 0.08, z, scale, scale, scale, hash2D(n, 205) * Math.PI * 2));
+        }
+      }
+    }
+    const material = createFoliageMaterial('tuft');
+    this.ownedMaterials.push(material);
+    this.addInstances(this.geometry(createCrownGeometry('tuft', 19)), material, matrices);
   }
 
   private buildRoadMarkers(world: WorldMap): void {

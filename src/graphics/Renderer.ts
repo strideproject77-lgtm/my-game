@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { assetUrl } from './Assets.ts';
 import type { GraphicsSettings } from '../core/types.ts';
 import type { LightingSnapshot } from '../world/WeatherSystem.ts';
 
@@ -19,9 +21,6 @@ export class GameRenderer {
   private motionMaterial!: THREE.ShaderMaterial;
   private motionScene!: THREE.Scene;
   private motionCamera!: THREE.OrthographicCamera;
-
-  // CC0 Poly Haven 1K outdoor sky: lightweight enough for mobile while retaining HDR highlights.
-  private static readonly HDRI_URL = 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloofendal_48d_partly_cloudy_puresky_1k.hdr';
 
   constructor(container: HTMLElement, settings: GraphicsSettings) {
     this.container = container;
@@ -45,6 +44,14 @@ export class GameRenderer {
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.56;
     pmrem.dispose();
+    // Photographic HDR reflections replace the studio room once downloaded.
+    new RGBELoader().load(assetUrl('sky_env.hdr'), (hdr) => {
+      if (this.disposed) return hdr.dispose();
+      const generator = new THREE.PMREMGenerator(this.renderer);
+      this.scene.environment = generator.fromEquirectangular(hdr).texture;
+      generator.dispose();
+      hdr.dispose();
+    });
 
     const w = Math.max(1, container.clientWidth);
     const h = Math.max(1, container.clientHeight);
@@ -93,16 +100,32 @@ export class GameRenderer {
         varying vec3 vWorldPosition;
         void main() {
           vWorldPosition = position;
-          gl_Position = projectionMatrix * viewMatrix * worldPosition;
+          gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);
         }
       `,
       fragmentShader: `
         uniform vec3 topColor;
         uniform vec3 bottomColor;
         varying vec3 vWorldPosition;
+        float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float noise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y);
+        }
         void main() {
-          float h = clamp(normalize(vWorldPosition).y, 0.0, 1.0);
-          gl_FragColor = vec4(mix(bottomColor, topColor, pow(h, 0.58)), 1.0);
+          vec3 dir = normalize(vWorldPosition);
+          float h = clamp(dir.y, 0.0, 1.0);
+          vec3 sky = mix(bottomColor, topColor, pow(h, 0.58));
+          vec2 p = dir.xz / (dir.y + 0.18) * 1.6;
+          float density = 0.0, amplitude = 0.55;
+          for (int k = 0; k < 5; k++) { density += noise(p) * amplitude; p = p * 2.13 + 7.3; amplitude *= 0.5; }
+          float cloud = smoothstep(0.48, 0.82, density) * smoothstep(0.015, 0.16, dir.y);
+          float light = clamp(dot(bottomColor, vec3(0.33)) * 1.9, 0.04, 1.0);
+          sky = mix(sky, vec3(light) * mix(1.0, 0.82, smoothstep(0.6, 0.95, density)), cloud * 0.9);
+          gl_FragColor = vec4(sky, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
         }
       `
     });

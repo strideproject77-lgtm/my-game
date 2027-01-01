@@ -4,6 +4,7 @@ import { mergeGeometries, mergeVertices, toCreasedNormals } from 'three/addons/u
 import { DEG2RAD } from '../core/math.ts';
 import { buildSupercarShape, type PartKind } from './SupercarShape.ts';
 import { buildRimSpokes, buildRotorDrillPattern, buildTreadBlocks, buildWheelLugNuts } from './WheelDetailGeometry.ts';
+import { attachCarModel } from './CarModel.ts';
 import type { VehicleSpec, VehicleState, VehicleVisualConfig } from '../core/types.ts';
 
 export interface VehicleRig {
@@ -23,6 +24,8 @@ export interface VehicleRig {
   suspensionBodies: THREE.Mesh[];
   suspensionRods: THREE.Mesh[];
   brakePitch: number;
+  /** Visual-only raise for wheels drawn larger than the physics radius. */
+  wheelLift?: number;
 }
 
 function getPaintMaterialParams(finish: VehicleVisualConfig['paintFinish']): { metalness: number; roughness: number; clearcoat: number; clearcoatRoughness: number } {
@@ -668,7 +671,7 @@ export function buildVehicleRig(
   contactShadow.frustumCulled = false;
   root.add(contactShadow);
 
-  return {
+  const rig: VehicleRig = {
     root,
     bodyGroup,
     wheels,
@@ -686,6 +689,8 @@ export function buildVehicleRig(
     suspensionRods,
     brakePitch: 0
   };
+  attachCarModel(rig, spec, visual);
+  return rig;
 }
 
 export function syncVehicleRig(
@@ -709,7 +714,7 @@ export function syncVehicleRig(
     const pivot = rig.wheels[i];
     const spinner = rig.wheelMeshes[i];
 
-    pivot.position.set(wt.worldWheelPos.x, wt.worldWheelPos.y, wt.worldWheelPos.z);
+    pivot.position.set(wt.worldWheelPos.x, wt.worldWheelPos.y + (rig.wheelLift ?? 0), wt.worldWheelPos.z);
     const restLength = isFront ? spec.suspension.frontRestLength : spec.suspension.rearRestLength;
     const suspensionScale = THREE.MathUtils.clamp(wt.suspensionLength / Math.max(0.12, restLength), 0.72, 1.18);
     rig.suspensionSprings[i].scale.y = suspensionScale * (isFront ? 0.58 : 0.62);
