@@ -33,9 +33,19 @@ function makePart(geometry: THREE.BufferGeometry, x: number, y: number, z: numbe
 }
 
 function mergeParts(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  const merged = mergeGeometries(parts, false);
-  for (const part of parts) part.dispose();
-  if (!merged) throw new Error('Unable to merge procedural geometry parts');
+  const positions: number[] = [];
+  for (const part of parts) {
+    const source = part.index ? part.toNonIndexed() : part;
+    const attribute = source.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < attribute.count; i++) {
+      positions.push(attribute.getX(i), attribute.getY(i), attribute.getZ(i));
+    }
+    if (source !== part) source.dispose();
+    part.dispose();
+  }
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  merged.computeVertexNormals();
   merged.computeBoundingBox();
   merged.computeBoundingSphere();
   return merged;
