@@ -149,7 +149,7 @@ export function buildSupercarShape(d: SupercarDimensions, options: SupercarOptio
 
   // ---- Main body loft ----
   const ts: number[] = [];
-  for (let i = 0; i <= 96; i++) ts.push(-0.5 + i / 96);
+  for (let i = 0; i <= 220; i++) ts.push(-0.5 + i / 220);
   const body = ts.map((t) => section(t, d));
   for (let j = 0; j < SEGMENT_KIND.length; j++) {
     skinBothSides(parts, SEGMENT_KIND[j], body.map((s) => [s[j], s[j + 1]]));
@@ -173,8 +173,8 @@ export function buildSupercarShape(d: SupercarDimensions, options: SupercarOptio
   const ROOF: Key[] = [[-0.3, 0.655], [-0.18, 0.8], [-0.07, 0.975], [0.01, 1.0], [0.07, 0.95], [0.16, 0.73], [0.23, 0.52]];
   const BASE_W: Key[] = [[-0.3, 0.3], [-0.18, 0.5], [0.0, 0.66], [0.12, 0.65], [0.23, 0.48]];
   const canopy: Point[][] = [];
-  for (let i = 0; i <= 40; i++) {
-    const t = -0.3 + (i / 40) * 0.53;
+  for (let i = 0; i <= 80; i++) {
+    const t = -0.3 + (i / 80) * 0.53;
     const base = h(curve(DECK, t)) - 0.01;
     const top = Math.max(h(curve(ROOF, t)), base + 0.012);
     const bw = curve(BASE_W, t) * d.halfWidth;
@@ -188,13 +188,13 @@ export function buildSupercarShape(d: SupercarDimensions, options: SupercarOptio
       [0, top, t * L]
     ]);
   }
-  const roofRows = canopy.slice(15, 30); // painted roof panel between windscreen and engine window
+  const roofRows = canopy.slice(30, 59); // painted roof panel between windscreen and engine window
   skinBothSides(parts, 'glass', canopy.map((s) => s.slice(0, 4)));
-  skinBothSides(parts, 'glass', canopy.slice(0, 16).map((s) => s.slice(3)));
+  skinBothSides(parts, 'glass', canopy.slice(0, 31).map((s) => s.slice(3)));
   skinBothSides(parts, 'paint', roofRows.map((s) => s.slice(3)));
-  skinBothSides(parts, 'glass', canopy.slice(29).map((s) => s.slice(3)));
+  skinBothSides(parts, 'glass', canopy.slice(58).map((s) => s.slice(3)));
   // A-pillar / roof rail
-  skinBothSides(parts, 'carbon', canopy.slice(14, 39).map((s) => [
+  skinBothSides(parts, 'carbon', canopy.slice(28, 77).map((s) => [
     [s[2][0] * 1.012, s[2][1] + 0.006, s[2][2]],
     [s[3][0] * 1.012, s[3][1] + 0.008, s[3][2]]
   ]));

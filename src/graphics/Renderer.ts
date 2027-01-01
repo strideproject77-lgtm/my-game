@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { GraphicsSettings } from '../core/types.ts';
 import type { LightingSnapshot } from '../world/WeatherSystem.ts';
 
@@ -29,6 +30,12 @@ export class GameRenderer {
     this.scene = new THREE.Scene();
     this.fog = new THREE.FogExp2(0x9fbcd8, 0.00075);
     this.scene.fog = this.fog;
+
+    // Studio-style reflections so paint, glass and rims read as real materials.
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.5;
+    pmrem.dispose();
 
     const w = Math.max(1, container.clientWidth);
     const h = Math.max(1, container.clientHeight);
@@ -118,6 +125,7 @@ export class GameRenderer {
     this.skyUniforms.topColor.value.setHex(lighting.skyTopColor);
     this.skyUniforms.bottomColor.value.setHex(lighting.skyHorizonColor);
     this.fog.color.setHex(lighting.fogColor);
+    this.scene.environmentIntensity = 0.55 - lighting.nightFactor * 0.4;
     this.fog.density = lighting.fogDensity;
 
     this.hemiLight.color.setHex(lighting.hemiSkyColor);

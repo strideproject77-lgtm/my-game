@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DEG2RAD } from '../core/math.ts';
 import { buildSupercarShape, type PartKind } from './SupercarShape.ts';
 import type { VehicleSpec, VehicleState, VehicleVisualConfig } from '../core/types.ts';
@@ -52,7 +52,7 @@ function buildWheelMesh(
     [radius * 0.68, -half * 0.9], [radius * 0.86, -half], [radius * 0.96, -half * 0.94], [radius, -half * 0.72],
     [radius, half * 0.72], [radius * 0.96, half * 0.94], [radius * 0.86, half], [radius * 0.68, half * 0.9]
   ].map(([r, y]) => new THREE.Vector2(r, y));
-  const tireGeo = new THREE.LatheGeometry(profile, 36);
+  const tireGeo = new THREE.LatheGeometry(profile, 64);
   tireGeo.rotateZ(Math.PI * 0.5);
   const tire = new THREE.Mesh(tireGeo, tireMat);
   tire.castShadow = true;
@@ -62,13 +62,13 @@ function buildWheelMesh(
   // Rim barrel
   const rimR = radius * 0.71;
   const rimMat = new THREE.MeshStandardMaterial({ color: rimColor, metalness: 0.85, roughness: 0.22 });
-  const rimBarrelGeo = new THREE.CylinderGeometry(rimR, rimR, width * 0.94, 28, 1, true);
+  const rimBarrelGeo = new THREE.CylinderGeometry(rimR, rimR, width * 0.94, 48, 1, true);
   rimBarrelGeo.rotateZ(Math.PI * 0.5);
   const rimBarrel = new THREE.Mesh(rimBarrelGeo, new THREE.MeshStandardMaterial({ color: 0x101216, metalness: 0.5, roughness: 0.45, side: THREE.DoubleSide }));
   spinner.add(rimBarrel);
 
   // Outer lip ring
-  const lipGeo = new THREE.TorusGeometry(rimR * 0.96, radius * 0.036, 8, 24);
+  const lipGeo = new THREE.TorusGeometry(rimR * 0.96, radius * 0.036, 12, 56);
   lipGeo.rotateY(Math.PI * 0.5);
   const lipOuter = new THREE.Mesh(lipGeo, rimMat);
   lipOuter.position.x = width * 0.46;
@@ -106,7 +106,7 @@ function buildWheelMesh(
   spinner.add(cap);
 
   // Brake rotor (spins with wheel)
-  const rotorGeo = new THREE.CylinderGeometry(rimR * 0.78, rimR * 0.78, 0.032, 18);
+  const rotorGeo = new THREE.CylinderGeometry(rimR * 0.78, rimR * 0.78, 0.032, 40);
   rotorGeo.rotateZ(Math.PI * 0.5);
   const rotor = new THREE.Mesh(rotorGeo, new THREE.MeshStandardMaterial({ color: 0x7c828a, metalness: 0.88, roughness: 0.34 }));
   rotor.position.x = width * 0.08;
@@ -170,7 +170,12 @@ function buildSupercarBody(
     byKind.set(part.kind, list);
   }
   for (const [kind, geometries] of byKind) {
-    const mesh = new THREE.Mesh(mergeGeometries(geometries), materials[kind]);
+    let merged = mergeGeometries(geometries);
+    if (kind === 'paint' || kind === 'glass') {
+      merged.deleteAttribute('normal');
+      merged = toCreasedNormals(mergeVertices(merged, 0.002), Math.PI / 4);
+    }
+    const mesh = new THREE.Mesh(merged, materials[kind]);
     mesh.castShadow = kind !== 'glass';
     mesh.receiveShadow = true;
     bodyGroup.add(mesh);

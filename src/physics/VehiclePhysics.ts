@@ -71,6 +71,7 @@ export class VehiclePhysics {
   private wheelPrevLengths: [number, number, number, number] = [0.3, 0.3, 0.3, 0.3];
   private inertiaDiag: Vec3 = { x: 2200, y: 2600, z: 620 };
   private smoothSteer = 0;
+  private drifting = false;
   private smoothThrottle = 0;
   private smoothBrake = 0;
   private prevForwardSpeed = 0;
@@ -190,6 +191,7 @@ export class VehiclePhysics {
     this.state.fuelL = prevFuel;
     this.engineSim.reset();
     this.smoothSteer = 0;
+    this.drifting = false;
     this.smoothThrottle = 0;
     this.smoothBrake = 0;
     this.prevForwardSpeed = 0;
@@ -255,6 +257,19 @@ export class VehiclePhysics {
       const speedSteerScale = clamp(1.0 - (speedMs / 75) * 0.42, 0.56, 1.0);
       desiredSteer = clamp(input.steer * sens * speedSteerScale, -1, 1);
       steerRate = 5.6;
+    }
+
+    // Player drift mode: started by the handbrake in a turn (or a big slide), ends once the car is straight.
+    const slide = forwardSpeed > 4 ? Math.atan2(lateralSpeed, forwardSpeed) : 0;
+    if (input.player && speedMs > 9 && forwardSpeed > 4 && ((input.handbrake > 0.3 && Math.abs(input.steer) > 0.2) || Math.abs(slide) > 0.28)) {
+      this.drifting = true;
+    } else if (speedMs < 7 || forwardSpeed <= 4 || (input.handbrake < 0.1 && Math.abs(slide) < 0.1 && (Math.abs(input.steer) < 0.2 || input.throttle < 0.2))) {
+      this.drifting = false;
+    }
+    if (this.drifting) {
+      // Front wheels visibly counter-steer along the direction of travel.
+      desiredSteer = clamp(-slide / (spec.suspension.maxSteerAngleDeg * DEG2RAD) + input.steer * 0.25, -1, 1);
+      steerRate = 12;
     }
     this.smoothSteer += (desiredSteer - this.smoothSteer) * Math.min(1, clampedDt * steerRate);
 
@@ -515,7 +530,7 @@ export class VehiclePhysics {
 
       // Wheel drive & brake torques
       let driveTq = exactDrive.wheelTorquesNm[i];
-      if (assists.tcs && driveTq > 0 && Math.abs(wheel.slipRatio) > 0.24 && input.handbrake < 0.1) {
+      if (assists.tcs && !this.drifting && driveTq > 0 && Math.abs(wheel.slipRatio) > 0.24 && input.handbrake < 0.1) {
         driveTq *= 0.48;
         tcsActive = true;
       }
@@ -574,6 +589,7 @@ export class VehiclePhysics {
 
         // Convert wheel forces back to chassis frame then world frame
         const fLongNet = tf.fx + rollForce;
+        if (this.drifting && !isFront) tf.fy *= 0.8; // looser rear while drifting
         const fFwdChassis = fLongNet * cosS - tf.fy * sinS;
         const fRightChassis = fLongNet * sinS + tf.fy * cosS;
 
@@ -617,7 +633,7 @@ export class VehiclePhysics {
     }
 
     // Electronic Stability Control (applies gentle stabilizing yaw torque when spinning out)
-    if (assists.esc && speedMs > 9 && input.handbrake < 0.1) {
+    if (assists.esc && !this.drifting && speedMs > 9 && input.handbrake < 0.1) {
       const targetYawRate = (forwardSpeed * Math.tan((steerAngleL + steerAngleR) * 0.5)) / spec.base.dimensions.wheelbase;
       const yawErr = s.angularVelocity.y - targetYawRate;
       if (Math.abs(yawErr) > 0.32 && maxTireGripRef > 0.5) {
@@ -625,6 +641,16 @@ export class VehiclePhysics {
         netTorque.y += stabilizeTq;
         escActive = true;
       }
+    }
+
+    // Drift control: steer picks the angle, throttle holds it, lifting off straightens the car.
+    if (this.drifting) {
+      const throttle = clamp(input.throttle, 0, 1);
+      const targetSlide = input.steer * (0.25 + 0.4 * Math.max(throttle, input.handbrake));
+      const targetYawRate = -input.steer * 0.65 - (targetSlide - slide) * 2.6;
+      netTorque.y += (targetYawRate - s.angularVelocity.y) * this.inertiaDiag.y * 5;
+      // Keep momentum so the drift does not scrub to a stop.
+      netForce = v3Add(netForce, v3Scale(fwdWorld, mass * 3.2 * throttle * Math.min(1, Math.abs(slide) * 2)));
     }
 
     // Low-speed parking brake hold prevents micro-creep on hills
