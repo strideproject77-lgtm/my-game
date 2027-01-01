@@ -189,6 +189,24 @@ describe('VehiclePhysics 6-DOF integration', () => {
     expect(phys.state.forwardSpeedMs).toBeGreaterThan(-0.1);
   });
 
+  it('uses the full oriented vehicle footprint for side and nose collisions', () => {
+    const base = getVehicleSpecById('akira-s90');
+    const spec = computeVehicleSpec(base, createStockTuning(base));
+    const obstacle: BuildingCollider = {
+      minX: 1.25, maxX: 2.25, minY: 0, maxY: 8, minZ: -2, maxZ: 2, kind: 'wall'
+    };
+    const worldWithSideWall: PhysicsWorldQuery = {
+      ...flatWorld,
+      getCollidersNear: () => [obstacle]
+    };
+    const phys = new VehiclePhysics(spec, { x: 0, y: 1.0, z: 0 }, 0);
+    phys.state.velocity.x = 8;
+    phys.step(neutralInput, defaultAssists, worldWithSideWall, 1 / 120);
+    expect(phys.state.position.x).toBeLessThan(obstacle.minX);
+    expect(Number.isFinite(phys.state.velocity.x)).toBe(true);
+    expect(phys.audioEvents.collisionIntensity).toBeGreaterThan(0);
+  });
+
   it('resolves building collisions without NaN or penetration explosion', () => {
     const base = getVehicleSpecById('akira-s90');
     const spec = computeVehicleSpec(base, createStockTuning(base));

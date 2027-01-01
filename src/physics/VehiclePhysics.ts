@@ -55,6 +55,52 @@ export interface AudioEventFlags {
 
 const AIR_DENSITY = 1.225;
 
+/**
+ * Separating-axis test between the vehicle's oriented footprint and a world AABB.
+ * The returned normal always points from the obstacle toward the vehicle.
+ */
+function vehicleAabbContact(
+  centerX: number,
+  centerZ: number,
+  right: Vec3,
+  forward: Vec3,
+  halfWidth: number,
+  halfLength: number,
+  box: BuildingCollider
+): { normal: Vec3; penetration: number } | null {
+  const boxX = (box.minX + box.maxX) * 0.5;
+  const boxZ = (box.minZ + box.maxZ) * 0.5;
+  const boxHalfX = (box.maxX - box.minX) * 0.5;
+  const boxHalfZ = (box.maxZ - box.minZ) * 0.5;
+  const dx = centerX - boxX;
+  const dz = centerZ - boxZ;
+  const axes: Vec3[] = [
+    { x: 1, y: 0, z: 0 },
+    { x: 0, y: 0, z: 1 },
+    { x: right.x, y: 0, z: right.z },
+    { x: forward.x, y: 0, z: forward.z }
+  ];
+  let minOverlap = Number.POSITIVE_INFINITY;
+  let contactNormal: Vec3 | null = null;
+
+  for (const axis of axes) {
+    const distance = dx * axis.x + dz * axis.z;
+    const vehicleRadius =
+      halfWidth * Math.abs(right.x * axis.x + right.z * axis.z) +
+      halfLength * Math.abs(forward.x * axis.x + forward.z * axis.z);
+    const obstacleRadius = boxHalfX * Math.abs(axis.x) + boxHalfZ * Math.abs(axis.z);
+    const overlap = vehicleRadius + obstacleRadius - Math.abs(distance);
+    if (overlap <= 0) return null;
+    if (overlap < minOverlap) {
+      minOverlap = overlap;
+      const direction = Math.abs(distance) > 1e-5 ? Math.sign(distance) : 1;
+      contactNormal = { x: axis.x * direction, y: 0, z: axis.z * direction };
+    }
+  }
+
+  return contactNormal ? { normal: contactNormal, penetration: minOverlap } : null;
+}
+
 export class VehiclePhysics {
   public spec: ComputedVehicleSpec;
   public state: VehicleState;
@@ -718,43 +764,32 @@ export class VehiclePhysics {
       if (s.velocity.y < 0) s.velocity.y = 0;
     }
 
-    // World guardrail & building AABB collisions
-    const carRadius = Math.max(spec.base.dimensions.width * 0.56, 1.05);
-    const wallHit = world.getRoadWallCollision(s.position.x, s.position.z, carRadius);
+    // Road boundaries use the vehicle's actual half-width rather than a broad
+    // circular proxy, so narrow roads do not create an artificial centerline wall.
+    const halfWidth = spec.base.dimensions.width * 0.5;
+    const halfLength = spec.base.dimensions.length * 0.5;
+    const broadPhaseRadius = Math.hypot(halfWidth, halfLength) + 1.5;
+    const wallHit = world.getRoadWallCollision(s.position.x, s.position.z, halfWidth);
     if (wallHit && wallHit.penetration > 0) {
-      this.resolveCollision(wallHit.normal, wallHit.penetration, 0.25, 0.22);
+      this.resolveCollision(wallHit.normal, Math.min(wallHit.penetration, 2.5), 0.18, 0.34);
     }
 
-    const colliders = world.getCollidersNear(s.position.x, s.position.z, carRadius + 10);
+    // Oriented-box vs AABB collision: catches the nose/tail and side of the car,
+    // while avoiding the oversized circular footprint that traps cars at corners.
+    const colliders = world.getCollidersNear(s.position.x, s.position.z, broadPhaseRadius + 10);
     for (const box of colliders) {
       if (s.position.y > box.maxY + 0.5 || s.position.y + 1.2 < box.minY) continue;
-      const closestX = clamp(s.position.x, box.minX, box.maxX);
-      const closestZ = clamp(s.position.z, box.minZ, box.maxZ);
-      const dx = s.position.x - closestX;
-      const dz = s.position.z - closestZ;
-      const distSq = dx * dx + dz * dz;
-      if (distSq < carRadius * carRadius) {
-        const dist = Math.sqrt(distSq);
-        let nx = 0;
-        let nz = 1;
-        let pen = carRadius - dist;
-        if (dist > 0.001) {
-          nx = dx / dist;
-          nz = dz / dist;
-        } else {
-          // Inside AABB fallback: push out along shallowest axis
-          const penLeft = Math.abs(s.position.x - box.minX);
-          const penRight = Math.abs(box.maxX - s.position.x);
-          const penBack = Math.abs(s.position.z - box.minZ);
-          const penFront = Math.abs(box.maxZ - s.position.z);
-          const minPen = Math.min(penLeft, penRight, penBack, penFront);
-          if (minPen === penLeft) { nx = -1; nz = 0; }
-          else if (minPen === penRight) { nx = 1; nz = 0; }
-          else if (minPen === penBack) { nx = 0; nz = -1; }
-          else { nx = 0; nz = 1; }
-          pen = minPen + carRadius;
-        }
-        this.resolveCollision({ x: nx, y: 0, z: nz }, pen, 0.3, 0.28);
+      const contact = vehicleAabbContact(
+        s.position.x,
+        s.position.z,
+        nextRightWorld,
+        nextFwdWorld,
+        halfWidth + 0.08,
+        halfLength + 0.12,
+        box
+      );
+      if (contact && contact.penetration > 0) {
+        this.resolveCollision(contact.normal, Math.min(contact.penetration, 2.5), 0.22, 0.34);
       }
     }
 
