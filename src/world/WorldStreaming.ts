@@ -247,7 +247,6 @@ export class WorldStreaming {
     const uv = new Float32Array(posAttr.count * 2);
     const colors = new Float32Array(posAttr.count * 3);
     const color = new THREE.Color();
-    const terrainKinds: number[] = new Array(posAttr.count).fill(0);
 
     for (let i = 0; i < posAttr.count; i++) {
       const x = posAttr.getX(i);
@@ -272,7 +271,6 @@ export class WorldStreaming {
       const kind = sample.height < WATER_LEVEL + 1.0 ? 2
         : sample.height > 62 ? 1
         : nearRoad || sample.surface === 'gravel' ? 2 : 0;
-      terrainKinds[i] = kind;
       if (kind === 2) color.setHex(sample.height < WATER_LEVEL + 1.0 ? 0xc0a77f : 0x898477);
       else if (kind === 1) color.setHex(0x8b9695);
       else if (sample.height > 32) color.setHex(0x78906c);
