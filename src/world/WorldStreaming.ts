@@ -174,6 +174,55 @@ function buildRoadRibbon(road: RoadDef, material: THREE.Material): THREE.Mesh {
   return mesh;
 }
 
+/**
+ * A shallow, textured gravel shoulder alongside the asphalt ribbon.
+ * Kept as one mesh per road to preserve low draw-call counts on mobile.
+ */
+function buildRoadShoulderRibbon(road: RoadDef, material: THREE.Material): THREE.Mesh {
+  const samples = road.samples;
+  const count = road.closed ? samples.length + 1 : samples.length;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const shoulderWidth = 2.35;
+
+  for (let i = 0; i < count; i++) {
+    const sample = samples[i % samples.length];
+    const inner = sample.width * 0.5 + 0.08;
+    const outer = inner + shoulderWidth;
+    const y = sample.y + 0.025;
+    for (const side of [-1, 1]) {
+      const offset = inner;
+      positions.push(
+        sample.x + sample.nx * offset * side,
+        y,
+        sample.z + sample.nz * offset * side
+      );
+      positions.push(
+        sample.x + sample.nx * outer * side,
+        y - 0.035,
+        sample.z + sample.nz * outer * side
+      );
+      const v = sample.s / 13;
+      uvs.push(0, v, 1, v);
+    }
+    if (i < count - 1) {
+      const base = i * 4;
+      indices.push(base, base + 1, base + 4, base + 1, base + 5, base + 4);
+      indices.push(base + 2, base + 6, base + 3, base + 3, base + 6, base + 7);
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
 export class WorldStreaming {
   public readonly group = new THREE.Group();
   public readonly roadMaterials: THREE.MeshStandardMaterial[] = [];
@@ -272,6 +321,21 @@ export class WorldStreaming {
     });
     this.roadMaterials.push(asphaltMat, circuitMat);
 
+    const shoulderMat = new THREE.MeshStandardMaterial({
+      map: makeAsphaltTexture(false, true),
+      color: 0x77736b,
+      roughness: 0.98,
+      metalness: 0.01
+    });
+    const reflectorMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: 0x5a4c2a,
+      emissiveIntensity: 0.34,
+      roughness: 0.32,
+      metalness: 0.12,
+      vertexColors: true
+    });
+
     const railMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.28, roughness: 0.62 });
     const tunnelMat = new THREE.MeshStandardMaterial({ color: 0x262930, roughness: 0.88, side: THREE.DoubleSide });
     const lampMat = new THREE.MeshStandardMaterial({
@@ -285,17 +349,41 @@ export class WorldStreaming {
     const railPositions: THREE.Matrix4[] = [];
     const polePositions: THREE.Matrix4[] = [];
     const bulbPositions: THREE.Matrix4[] = [];
+    const reflectorPositions: THREE.Matrix4[] = [];
+    const reflectorColors: THREE.Color[] = [];
     const dummy = new THREE.Object3D();
 
     for (const road of worldMap.roadNetwork.roads) {
       const mat = road.surface === 'circuit' ? circuitMat : road.surface === 'gravel' ? gravelMat : asphaltMat;
       this.group.add(buildRoadRibbon(road, mat));
+      // A visible shoulder gives every road a readable edge and softens the
+      // transition from the road ribbon into the terrain without adding physics walls.
+      if (road.surface !== 'gravel') {
+        this.group.add(buildRoadShoulderRibbon(road, shoulderMat));
+      }
 
       // Guardrails, streetlamps, tunnel arches & bridge pillars
       for (let i = 0; i < road.samples.length; i++) {
         const s = road.samples[i];
         const yaw = Math.atan2(s.tx, s.tz);
         const halfW = s.width * 0.5 + 0.35;
+
+        // Low retroreflective delineators make road edges legible at night and
+        // in rain. Instancing keeps the added geometry inexpensive on phones.
+        if (i % 5 === 0) {
+          for (const side of [-1, 1]) {
+            dummy.position.set(
+              s.x + s.nx * (halfW + 0.95) * side,
+              s.y + 0.42,
+              s.z + s.nz * (halfW + 0.95) * side
+            );
+            dummy.rotation.set(0, yaw, 0);
+            dummy.scale.set(0.16, 0.84, 0.16);
+            dummy.updateMatrix();
+            reflectorPositions.push(dummy.matrix.clone());
+            reflectorColors.push(side < 0 ? new THREE.Color(0xf5e6bf) : new THREE.Color(0xffc15c));
+          }
+        }
 
         if (road.guardrails && (road.closed || i < road.samples.length - 1)) {
           const next = road.samples[(i + 1) % road.samples.length];
@@ -357,6 +445,23 @@ export class WorldStreaming {
       railInst.receiveShadow = true;
       this.group.add(railInst);
     }
+    if (reflectorPositions.length > 0) {
+      const reflectorInst = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(1, 1, 1),
+        reflectorMat,
+        reflectorPositions.length
+      );
+      reflectorPositions.forEach((matrix, index) => {
+        reflectorInst.setMatrixAt(index, matrix);
+        reflectorInst.setColorAt(index, reflectorColors[index]);
+      });
+      reflectorInst.instanceMatrix.needsUpdate = true;
+      if (reflectorInst.instanceColor) reflectorInst.instanceColor.needsUpdate = true;
+      reflectorInst.castShadow = false;
+      reflectorInst.receiveShadow = true;
+      this.group.add(reflectorInst);
+    }
+
     if (polePositions.length > 0) {
       const poleInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), poleMat, polePositions.length);
       polePositions.forEach((m, i) => poleInst.setMatrixAt(i, m));
