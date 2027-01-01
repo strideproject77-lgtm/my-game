@@ -653,10 +653,11 @@ export function syncVehicleRig(
   if (groundedCount > 0) {
     const inv = 1 / groundedCount;
     rig.contactShadow.position.set(shadowX * inv, shadowY * inv + 0.028, shadowZ * inv);
-    rig.contactShadow.rotation.z = -Math.atan2(
+    const shadowYaw = Math.atan2(
       2 * (state.quaternion.w * state.quaternion.y + state.quaternion.x * state.quaternion.z),
       1 - 2 * (state.quaternion.y * state.quaternion.y + state.quaternion.z * state.quaternion.z)
     );
+    rig.contactShadow.rotation.set(-Math.PI * 0.5, shadowYaw, 0);
   }
   rig.contactShadow.scale.set(spec.dimensions.width * 1.65, spec.dimensions.length * 1.48, 1);
   rig.contactShadow.material.opacity = groundedCount === 4 ? 0.78 : groundedCount >= 2 ? 0.62 : groundedCount === 1 ? 0.38 : 0.12;
