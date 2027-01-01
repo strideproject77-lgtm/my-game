@@ -17,6 +17,8 @@ function installMobileBrowserGuards(): void {
   document.addEventListener('touchmove', blockMultiTouch, { capture: true, passive: false });
   let lastTapAt = 0;
   document.addEventListener('touchend', (event) => {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('button, input, textarea, select, [contenteditable="true"]')) return;
     const now = performance.now();
     if (now - lastTapAt < 420 && event.cancelable) event.preventDefault();
     lastTapAt = now;
