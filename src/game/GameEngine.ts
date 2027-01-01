@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { disposePBRTextureCache } from '../graphics/PBRMaterialLibrary.ts';
 import { AudioEngine } from '../audio/AudioEngine.ts';
 import { EventBus } from '../core/events.ts';
 import { clamp, quatGetYaw } from '../core/math.ts';
@@ -680,5 +681,6 @@ export class GameEngine {
     this.worldEnvironment.dispose();
     this.input.dispose();
     this.renderer.dispose();
+    disposePBRTextureCache();
   }
 }

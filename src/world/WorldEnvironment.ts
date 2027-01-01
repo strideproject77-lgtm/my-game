@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { applyPBRMaps } from '../graphics/PBRMaterialLibrary.ts';
 import { hash2D } from '../core/math.ts';
 import { WorldMap } from './WorldMap.ts';
 
@@ -31,8 +32,10 @@ export class WorldEnvironment {
     this.buildDirectionSigns(world);
   }
 
-  private material(color: number, roughness = 0.9, metalness = 0): THREE.MeshStandardMaterial {
-    const mat = new THREE.MeshStandardMaterial({ color, roughness, metalness });
+  private material(color: number, roughness = 0.9, metalness = 0, surface: Parameters<typeof applyPBRMaps>[1] = 'rock'): THREE.MeshStandardMaterial {
+    const mat = applyPBRMaps(new THREE.MeshStandardMaterial({ color, roughness, metalness }), surface, {
+      normalScale: surface === 'grass' ? 0.42 : surface === 'steel' ? 0.24 : 0.58
+    });
     this.ownedMaterials.push(mat);
     return mat;
   }
@@ -96,7 +99,7 @@ export class WorldEnvironment {
     }
 
     const rockGeo = this.geometry(new THREE.IcosahedronGeometry(1, 1));
-    const rockMat = this.material(0x77766e, 0.98);
+    const rockMat = this.material(0x77766e, 0.98, 0.01, 'rock');
     this.addInstances(rockGeo, rockMat, matrices);
     this.stats.rocks = matrices.length;
   }
@@ -122,7 +125,7 @@ export class WorldEnvironment {
       ));
     }
     const shrubGeo = this.geometry(new THREE.DodecahedronGeometry(1, 0));
-    const shrubMat = this.material(0x355b32, 1);
+    const shrubMat = this.material(0x355b32, 1, 0, 'grass');
     this.addInstances(shrubGeo, shrubMat, matrices);
     this.stats.shrubs = matrices.length;
   }
@@ -133,8 +136,8 @@ export class WorldEnvironment {
     const dummy = new THREE.Object3D();
     const postGeo = this.geometry(new THREE.CylinderGeometry(0.075, 0.11, 0.95, 6));
     const reflectorGeo = this.geometry(new THREE.BoxGeometry(0.22, 0.12, 0.07));
-    const postMat = this.material(0xd7d9d5, 0.72, 0.12);
-    const reflectorMat = this.material(0xffc85a, 0.4, 0.08);
+    const postMat = this.material(0xd7d9d5, 0.72, 0.12, 'steel');
+    const reflectorMat = this.material(0xffc85a, 0.4, 0.08, 'steel');
 
     for (const road of world.roadNetwork.roads) {
       if (road.surface === 'gravel' || road.surface === 'tunnel') continue;
@@ -157,9 +160,9 @@ export class WorldEnvironment {
   }
 
   private buildDirectionSigns(world: WorldMap): void {
-    const signMat = this.material(0x173c4b, 0.58, 0.12);
-    const edgeMat = this.material(0xe8edf0, 0.5, 0.08);
-    const poleMat = this.material(0x444b52, 0.64, 0.55);
+    const signMat = this.material(0x173c4b, 0.58, 0.12, 'steel');
+    const edgeMat = this.material(0xe8edf0, 0.5, 0.08, 'steel');
+    const poleMat = this.material(0x444b52, 0.64, 0.55, 'steel');
     const signGeo = this.geometry(new THREE.BoxGeometry(3.8, 1.05, 0.16));
     const edgeGeo = this.geometry(new THREE.BoxGeometry(3.92, 1.17, 0.1));
     const poleGeo = this.geometry(new THREE.CylinderGeometry(0.075, 0.09, 3.1, 7));

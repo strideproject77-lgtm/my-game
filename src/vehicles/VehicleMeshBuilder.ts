@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { addWorldAlignedUVs, applyPBRMaps } from '../graphics/PBRMaterialLibrary.ts';
 import { mergeGeometries, mergeVertices, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DEG2RAD } from '../core/math.ts';
 import { buildSupercarShape, type PartKind } from './SupercarShape.ts';
@@ -51,7 +52,7 @@ function buildWheelMesh(
   pivot.add(spinner);
 
   // Tire rubber cylinder
-  const tireMat = new THREE.MeshStandardMaterial({ color: 0x16181c, roughness: 0.88, metalness: 0.05 });
+  const tireMat = applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0x16181c, roughness: 0.88, metalness: 0.05 }), 'rubber', { normalScale: 0.42 });
   const half = width * 0.5;
   const profile = [
     [radius * 0.68, -half * 0.9], [radius * 0.86, -half], [radius * 0.96, -half * 0.94], [radius, -half * 0.72],
@@ -66,7 +67,7 @@ function buildWheelMesh(
 
   // Rim barrel
   const rimR = radius * 0.71;
-  const rimMat = new THREE.MeshStandardMaterial({ color: rimColor, metalness: 0.85, roughness: 0.22 });
+  const rimMat = applyPBRMaps(new THREE.MeshStandardMaterial({ color: rimColor, metalness: 0.85, roughness: 0.22 }), 'chrome', { normalScale: 0.16 });
   const rimBarrelGeo = new THREE.CylinderGeometry(rimR, rimR, width * 0.94, 48, 1, true);
   rimBarrelGeo.rotateZ(Math.PI * 0.5);
   const rimBarrel = new THREE.Mesh(rimBarrelGeo, new THREE.MeshStandardMaterial({ color: 0x101216, metalness: 0.5, roughness: 0.45, side: THREE.DoubleSide }));
@@ -182,6 +183,7 @@ function buildSupercarBody(
       merged.deleteAttribute('normal');
       merged = toCreasedNormals(mergeVertices(merged, 0.002), Math.PI / 4);
     }
+    addWorldAlignedUVs(merged, kind === 'glass' ? 0.45 : 1.45);
     const mesh = new THREE.Mesh(merged, materials[kind]);
     mesh.castShadow = kind !== 'glass';
     mesh.receiveShadow = true;
@@ -201,13 +203,13 @@ export function buildVehicleRig(
 
   const d = spec.dimensions;
   const paintParams = getPaintMaterialParams(visual.paintFinish);
-  const bodyMat = new THREE.MeshPhysicalMaterial({
+  const bodyMat = applyPBRMaps(new THREE.MeshPhysicalMaterial({
     color: visual.paintColor,
     ...paintParams
-  });
-  const carbonMat = new THREE.MeshStandardMaterial({ color: 0x16181c, metalness: 0.45, roughness: 0.28 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0x121417, metalness: 0.25, roughness: 0.62 });
-  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd9dde2, metalness: 0.94, roughness: 0.14 });
+  }), 'paint', { normalScale: 0.16, aoIntensity: 0.52 });
+  const carbonMat = applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0x16181c, metalness: 0.45, roughness: 0.28 }), 'carbon-fiber', { normalScale: 0.36 });
+  const trimMat = applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0x121417, metalness: 0.25, roughness: 0.62 }), 'rubber', { normalScale: 0.34 });
+  const chromeMat = applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0xd9dde2, metalness: 0.94, roughness: 0.14 }), 'chrome', { normalScale: 0.12 });
   const glassMat = new THREE.MeshPhysicalMaterial({
     color: 0x0b111a,
     metalness: 0.1,
@@ -606,7 +608,7 @@ export function buildVehicleRig(
       springPoints.push(new THREE.Vector3(Math.cos(angle) * 0.038, t, Math.sin(angle) * 0.038));
     }
     const springGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(springPoints), 128, 0.008, 6, false);
-    const spring = new THREE.Mesh(springGeo, new THREE.MeshStandardMaterial({ color: 0xd5d9df, metalness: 0.82, roughness: 0.28 }));
+    const spring = new THREE.Mesh(springGeo, applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0xd5d9df, metalness: 0.82, roughness: 0.28 }), 'steel', { normalScale: 0.18 }));
     // Mount the compact coil-over on the inboard face, safely inside the tyre envelope.
     const inboardX = -w * 0.34;
     spring.position.set(inboardX, radius * 0.42, -radius * 0.22);
@@ -615,13 +617,13 @@ export function buildVehicleRig(
     pivot.add(spring);
     suspensionSprings.push(spring);
 
-    const damperBody = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.42, 12), new THREE.MeshStandardMaterial({ color: 0x252a31, metalness: 0.68, roughness: 0.34 }));
+    const damperBody = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.42, 12), applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0x252a31, metalness: 0.68, roughness: 0.34 }), 'steel', { normalScale: 0.2 }));
     damperBody.position.set(inboardX, radius * 0.5, -radius * 0.22);
     damperBody.scale.set(0.78, 0.78, 0.78);
     pivot.add(damperBody);
     suspensionBodies.push(damperBody);
 
-    const damperRod = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.32, 10), new THREE.MeshStandardMaterial({ color: 0xb8c1cb, metalness: 0.94, roughness: 0.16 }));
+    const damperRod = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.32, 10), applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0xb8c1cb, metalness: 0.94, roughness: 0.16 }), 'chrome', { normalScale: 0.1 }));
     damperRod.position.set(inboardX, radius * 0.68, -radius * 0.22);
     damperRod.scale.set(0.78, 0.72, 0.78);
     pivot.add(damperRod);

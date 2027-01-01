@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { applyPBRMaps } from '../graphics/PBRMaterialLibrary.ts';
 import { hash2D } from '../core/math.ts';
 import type { RaceDefinition } from '../core/types.ts';
 import { RoadDef } from './RoadNetwork.ts';
@@ -282,11 +283,11 @@ export class WorldStreaming {
     terrainGeo.setAttribute('uv2', terrainGeo.getAttribute('uv').clone());
     terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     terrainGeo.computeVertexNormals();
-    const terrainMat = new THREE.MeshStandardMaterial({
+    const terrainMat = applyPBRMaps(new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.95,
       metalness: 0.02
-    });
+    }), 'grass', { normalScale: 0.46, aoIntensity: 0.72 });
     const terrain = new THREE.Mesh(terrainGeo, terrainMat);
     terrain.receiveShadow = true;
     this.group.add(terrain);
@@ -306,29 +307,29 @@ export class WorldStreaming {
     this.group.add(this.waterMesh);
 
     // 3. Roads with textured PBR surfaces
-    const asphaltMat = new THREE.MeshStandardMaterial({
+    const asphaltMat = applyPBRMaps(new THREE.MeshStandardMaterial({
       map: makeAsphaltTexture(false, false),
       roughness: 0.72,
       metalness: 0.12
-    });
-    const circuitMat = new THREE.MeshStandardMaterial({
+    }), 'asphalt', { albedo: false, normalScale: 0.68 });
+    const circuitMat = applyPBRMaps(new THREE.MeshStandardMaterial({
       map: makeAsphaltTexture(true, false),
       roughness: 0.58,
       metalness: 0.16
-    });
-    const gravelMat = new THREE.MeshStandardMaterial({
+    }), 'circuit-asphalt', { albedo: false, normalScale: 0.55 });
+    const gravelMat = applyPBRMaps(new THREE.MeshStandardMaterial({
       map: makeAsphaltTexture(false, true),
       roughness: 0.96,
       metalness: 0.02
-    });
+    }), 'gravel', { albedo: false, normalScale: 0.92 });
     this.roadMaterials.push(asphaltMat, circuitMat);
 
-    const shoulderMat = new THREE.MeshStandardMaterial({
+    const shoulderMat = applyPBRMaps(new THREE.MeshStandardMaterial({
       map: makeAsphaltTexture(false, true),
       color: 0x77736b,
       roughness: 0.98,
       metalness: 0.01
-    });
+    }), 'gravel', { albedo: false, normalScale: 0.82 });
     const reflectorMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       emissive: 0x5a4c2a,
@@ -338,8 +339,8 @@ export class WorldStreaming {
       vertexColors: true
     });
 
-    const railMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.28, roughness: 0.62 });
-    const tunnelMat = new THREE.MeshStandardMaterial({ color: 0x262930, roughness: 0.88, side: THREE.DoubleSide });
+    const railMat = applyPBRMaps(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.28, roughness: 0.62 }), 'steel', { normalScale: 0.34 });
+    const tunnelMat = applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0x262930, roughness: 0.88, side: THREE.DoubleSide }), 'concrete', { normalScale: 0.52 });
     const lampMat = new THREE.MeshStandardMaterial({
       color: 0xfff3d4,
       emissive: 0xffd27d,
@@ -476,12 +477,12 @@ export class WorldStreaming {
 
     // 4. Buildings (neon Tokyo towers, warehouses, traditional timber houses, garage HQ)
     const texCache = new Map<string, THREE.CanvasTexture>();
-    const woodMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.9 });
-    const roofTileMat = new THREE.MeshStandardMaterial({ color: 0x2c323b, roughness: 0.72 });
-    const warehouseMat = new THREE.MeshStandardMaterial({ color: 0x4b5563, metalness: 0.45, roughness: 0.55 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: 0x20252b, metalness: 0.32, roughness: 0.62 });
-    const carbonMat = new THREE.MeshStandardMaterial({ color: 0x171b20, metalness: 0.52, roughness: 0.3 });
-    const satinMetal = new THREE.MeshStandardMaterial({ color: 0x9ba6af, metalness: 0.86, roughness: 0.24 });
+    const woodMat = applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.9 }), 'wood', { normalScale: 0.64 });
+    const roofTileMat = applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0x2c323b, roughness: 0.72 }), 'roof-tile', { normalScale: 0.7 });
+    const warehouseMat = applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0x4b5563, metalness: 0.45, roughness: 0.55 }), 'concrete', { normalScale: 0.5 });
+    const trimMat = applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0x20252b, metalness: 0.32, roughness: 0.62 }), 'steel', { normalScale: 0.3 });
+    const carbonMat = applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0x171b20, metalness: 0.52, roughness: 0.3 }), 'carbon-fiber', { normalScale: 0.34 });
+    const satinMetal = applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0x9ba6af, metalness: 0.86, roughness: 0.24 }), 'steel', { normalScale: 0.22 });
 
     for (const b of worldMap.buildings) {
       const seed = Math.abs(Math.floor(hash2D(Math.round(b.x * 3), Math.round(b.z * 5)) * 10000));
@@ -501,8 +502,8 @@ export class WorldStreaming {
       };
 
       if (b.style === 'traditional') {
-        const timber = new THREE.MeshStandardMaterial({ color: variation % 2 ? 0x604333 : 0x75604a, roughness: 0.88 });
-        const plaster = new THREE.MeshStandardMaterial({ color: variation % 2 ? 0xe7ddc8 : 0xd6c9b2, roughness: 0.94 });
+        const timber = applyPBRMaps(new THREE.MeshStandardMaterial({ color: variation % 2 ? 0x604333 : 0x75604a, roughness: 0.88 }), 'wood', { normalScale: 0.56 });
+        const plaster = applyPBRMaps(new THREE.MeshStandardMaterial({ color: variation % 2 ? 0xe7ddc8 : 0xd6c9b2, roughness: 0.94 }), 'plaster', { normalScale: 0.32 });
         add(new THREE.BoxGeometry(b.w, b.h, b.d), plaster, 0, b.h * 0.5, 0);
         // Dark exposed timber frame and deep verandah.
         for (const side of [-1, 1]) {
@@ -523,10 +524,10 @@ export class WorldStreaming {
           add(new THREE.BoxGeometry(b.w * 0.08, 0.22, b.d * 1.28), timber, 0, b.h + roofRise, 0);
         }
         // Stone foundation blocks.
-        add(new THREE.BoxGeometry(b.w * 1.05, 0.42, b.d * 1.05), new THREE.MeshStandardMaterial({ color: 0x68645b, roughness: 1 }), 0, 0.21, 0);
+        add(new THREE.BoxGeometry(b.w * 1.05, 0.42, b.d * 1.05), applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0x68645b, roughness: 1 }), 'rock', { normalScale: 0.55 }), 0, 0.21, 0);
       } else if (b.style === 'warehouse') {
         add(new THREE.BoxGeometry(b.w, b.h, b.d), warehouseMat, 0, b.h * 0.5, 0);
-        const ribMat = new THREE.MeshStandardMaterial({ color: 0x7b8790, metalness: 0.62, roughness: 0.46 });
+        const ribMat = applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0x7b8790, metalness: 0.62, roughness: 0.46 }), 'steel', { normalScale: 0.24 });
         const ribCount = Math.max(6, Math.floor(b.w / 2.8));
         for (let i = 0; i <= ribCount; i++) {
           const x = -b.w * 0.48 + (b.w * 0.96 * i / ribCount);
@@ -538,14 +539,14 @@ export class WorldStreaming {
           const z = -b.d * 0.38 + i * (b.d * 0.76 / Math.max(1, modules - 1));
           const roof = add(new THREE.BoxGeometry(b.w * 1.08, 0.28, b.d / modules * 0.88), roofTileMat, 0, b.h + 0.24 + (i % 2) * 0.6, z);
           roof.rotation.z = (i % 2 ? 1 : -1) * 0.035;
-          const doorMat = new THREE.MeshStandardMaterial({ color: 0x303943, metalness: 0.3, roughness: 0.7 });
+          const doorMat = applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0x303943, metalness: 0.3, roughness: 0.7 }), 'steel', { normalScale: 0.24 });
           add(new THREE.BoxGeometry(b.w * (0.18 + (i % 2) * 0.04), b.h * 0.54, 0.12), doorMat, (i - (modules - 1) / 2) * b.w * 0.29, b.h * 0.28, -b.d * 0.508);
           add(new THREE.BoxGeometry(b.w * 0.23, 0.14, 0.18), satinMetal, (i - (modules - 1) / 2) * b.w * 0.29, b.h * 0.56, -b.d * 0.52);
         }
       } else if (b.style === 'garage') {
-        const gMat = new THREE.MeshStandardMaterial({ color: 0x242830, metalness: 0.4, roughness: 0.4 });
+        const gMat = applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0x242830, metalness: 0.4, roughness: 0.4 }), 'steel', { normalScale: 0.28 });
         add(new THREE.BoxGeometry(b.w, b.h, b.d), gMat, 0, b.h * 0.5, 0);
-        const shutterMat = new THREE.MeshStandardMaterial({ color: 0x737d87, metalness: 0.58, roughness: 0.38 });
+        const shutterMat = applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0x737d87, metalness: 0.58, roughness: 0.38 }), 'steel', { normalScale: 0.3 });
         add(new THREE.BoxGeometry(b.w * 0.62, b.h * 0.57, 0.18), shutterMat, 0, b.h * 0.31, -b.d * 0.51);
         for (let slat = 0; slat < 9; slat++) add(new THREE.BoxGeometry(b.w * 0.6, 0.035, 0.2), trimMat, 0, b.h * (0.06 + slat * 0.063), -b.d * 0.52);
         const signMat = new THREE.MeshStandardMaterial({ color: 0xff3b30, emissive: 0xff3b30, emissiveIntensity: 1.8 });
