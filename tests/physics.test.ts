@@ -91,6 +91,20 @@ describe('EngineSim & TransmissionSim', () => {
     expect(lift.blowOffTriggered).toBe(true);
   });
 
+  it('keeps reverse engaged while the reverse pedal is held and exits only on forward intent', () => {
+    const base = getVehicleSpecById('akira-s90');
+    const tx = new TransmissionSim();
+    const common = {
+      transmission: base.transmission, engine: base.engine, drivetrain: base.drivetrain,
+      currentGear: -1, shiftingTimer: 0, engineTorqueNm: 420, rpm: 1800,
+      throttle: 0.7, brake: 0, clutchInput: 0, wheelOmegas: [0, 0, 0, 0] as [number, number, number, number],
+      wheelRadius: base.dimensions.rearWheelRadius, forwardSpeedMs: 0, autoShift: true,
+      shiftUpReq: false, shiftDownReq: false, transmissionHealth: 1, dt: 1 / 120
+    };
+    expect(tx.step({ ...common, reverseExitRequest: false }).activeGear).toBe(-1);
+    expect(tx.step({ ...common, reverseExitRequest: true }).activeGear).toBe(1);
+  });
+
   it('splits torque differently between open and welded differentials', () => {
     const base = getVehicleSpecById('ronin-d180');
     const tx = new TransmissionSim();
@@ -150,6 +164,17 @@ describe('VehiclePhysics 6-DOF integration', () => {
       phys.step({ ...neutralInput, brake: 1 }, defaultAssists, flatWorld, 1 / 120);
     }
     expect(phys.state.speedKmh).toBeLessThan(speedBeforeBrake * 0.35);
+  });
+
+  it('drives backwards from the brake pedal in automatic reverse', () => {
+    const base = getVehicleSpecById('akira-s90');
+    const spec = computeVehicleSpec(base, createStockTuning(base));
+    const phys = new VehiclePhysics(spec, { x: 0, y: 1.0, z: 0 }, 0);
+    for (let i = 0; i < 360; i++) {
+      phys.step({ ...neutralInput, brake: 1 }, defaultAssists, flatWorld, 1 / 120);
+    }
+    expect(phys.state.gear).toBe(-1);
+    expect(phys.state.position.z).toBeLessThan(-1);
   });
 
   it('resolves building collisions without NaN or penetration explosion', () => {

@@ -265,22 +265,6 @@ export class WorldMap {
 
   /** Soft guardrail collisions keep players on touge/highway bridges instead of falling into void */
   public getRoadWallCollision(x: number, z: number, vehicleRadius: number): { normal: Vec3; penetration: number } | null {
-    const nearest = this.roadNetwork.findNearestRoad(x, z, 28);
-    if (!nearest || !nearest.road.guardrails) return null;
-    const halfW = nearest.road.width * 0.5 + 0.35;
-    const absLat = Math.abs(nearest.signedLateral);
-
-    // Only engage guardrail if vehicle is near the edge (inside road envelope) so player can still respawn freely if far away
-    if (absLat > halfW - vehicleRadius && absLat < halfW + 2.8) {
-      const side = Math.sign(nearest.signedLateral);
-      const penetration = absLat - (halfW - vehicleRadius);
-      return {
-        normal: { x: -nearest.sample.nx * side, y: 0, z: -nearest.sample.nz * side },
-        penetration
-      };
-    }
-
-    // Also clamp at world sea boundary
     const worldLimit = WORLD_HALF_SIZE - 140;
     if (Math.abs(x) > worldLimit) {
       return { normal: { x: -Math.sign(x), y: 0, z: 0 }, penetration: Math.abs(x) - worldLimit };
@@ -289,6 +273,21 @@ export class WorldMap {
       return { normal: { x: 0, y: 0, z: -Math.sign(z) }, penetration: Math.abs(z) - worldLimit };
     }
 
+    const nearest = this.roadNetwork.findNearestRoad(x, z, 64);
+    if (!nearest || !nearest.road.guardrails) return null;
+    const halfW = nearest.road.width * 0.5 + 0.35;
+    const absLat = Math.abs(nearest.signedLateral);
+    const safeCenter = halfW - vehicleRadius;
+
+    // Continuous soft barrier catches cars that cross the visible rail, including during a low-FPS frame.
+    if (absLat > safeCenter && absLat < halfW + 30) {
+      const side = Math.sign(nearest.signedLateral) || 1;
+      const penetration = Math.min(4.0, absLat - safeCenter);
+      return {
+        normal: { x: -nearest.sample.nx * side, y: 0, z: -nearest.sample.nz * side },
+        penetration
+      };
+    }
     return null;
   }
 }

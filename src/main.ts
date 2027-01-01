@@ -9,6 +9,15 @@ function installMobileBrowserGuards(): void {
   document.addEventListener('gesturestart', preventGesture, { passive: false } as AddEventListenerOptions);
   document.addEventListener('gesturechange', preventGesture, { passive: false } as AddEventListenerOptions);
   document.addEventListener('gestureend', preventGesture, { passive: false } as AddEventListenerOptions);
+  let lastTapAt = 0;
+  document.addEventListener('touchend', (event) => {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('button, input, textarea, select, [contenteditable="true"]')) return;
+    const now = performance.now();
+    if (now - lastTapAt < 360 && event.cancelable) event.preventDefault();
+    lastTapAt = now;
+  }, { capture: true, passive: false });
+  document.addEventListener('dragstart', preventGesture, true);
   document.addEventListener('selectstart', (event) => {
     const target = event.target as HTMLElement | null;
     if (!target?.closest('input, textarea, [contenteditable="true"]')) event.preventDefault();

@@ -435,6 +435,7 @@ export class VehiclePhysics {
       autoShift: assists.transmissionMode === 'auto',
       shiftUpReq: input.shiftUpPressed,
       shiftDownReq: input.shiftDownPressed,
+      reverseExitRequest: input.throttle > 0.05,
       transmissionHealth: s.transmissionHealth,
       dt: clampedDt
     });

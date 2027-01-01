@@ -11,6 +11,8 @@ export class AudioEngine {
   private engineOsc2: OscillatorNode | null = null;
   private engineSub: OscillatorNode | null = null;
   private engineGain: GainNode | null = null;
+  private engineNoiseGain: GainNode | null = null;
+  private engineNoiseFilter: BiquadFilterNode | null = null;
 
   private turboOsc: OscillatorNode | null = null;
   private turboGain: GainNode | null = null;
@@ -61,18 +63,18 @@ export class AudioEngine {
       this.engineGain.gain.value = 0.0;
       const engFilter = ctx.createBiquadFilter();
       engFilter.type = 'lowpass';
-      engFilter.frequency.value = 1100;
+      engFilter.frequency.value = 720;
       this.engineGain.connect(engFilter);
       engFilter.connect(this.masterGain);
 
       this.engineOsc1 = ctx.createOscillator();
-      this.engineOsc1.type = 'sawtooth';
+      this.engineOsc1.type = 'triangle';
       this.engineOsc1.frequency.value = 80;
       this.engineOsc1.connect(this.engineGain);
       this.engineOsc1.start();
 
       this.engineOsc2 = ctx.createOscillator();
-      this.engineOsc2.type = 'triangle';
+      this.engineOsc2.type = 'sine';
       this.engineOsc2.frequency.value = 160;
       this.engineOsc2.connect(this.engineGain);
       this.engineOsc2.start();
@@ -82,6 +84,21 @@ export class AudioEngine {
       this.engineSub.frequency.value = 40;
       this.engineSub.connect(this.engineGain);
       this.engineSub.start();
+
+      // Filtered exhaust texture adds restrained broadband energy beneath the engine harmonics.
+      const exhaustSrc = ctx.createBufferSource();
+      exhaustSrc.buffer = buf;
+      exhaustSrc.loop = true;
+      this.engineNoiseFilter = ctx.createBiquadFilter();
+      this.engineNoiseFilter.type = 'bandpass';
+      this.engineNoiseFilter.frequency.value = 260;
+      this.engineNoiseFilter.Q.value = 0.72;
+      this.engineNoiseGain = ctx.createGain();
+      this.engineNoiseGain.gain.value = 0;
+      exhaustSrc.connect(this.engineNoiseFilter);
+      this.engineNoiseFilter.connect(this.engineNoiseGain);
+      this.engineNoiseGain.connect(this.masterGain);
+      exhaustSrc.start();
 
       // Turbo spool whine
       this.turboGain = ctx.createGain();
@@ -170,20 +187,22 @@ export class AudioEngine {
 
     // Engine pitch mapped from cylinder count + RPM
     const rpmFrac = clamp(state.rpm / spec.engine.redlineRpm, 0.08, 1.12);
-    const baseHz = spec.engine.soundPitchBase * (0.42 + rpmFrac * 2.1);
+    const baseHz = spec.engine.soundPitchBase * (0.32 + rpmFrac * 1.55);
     const harmMult = spec.engine.cylinders >= 10 ? 1.5 : spec.engine.cylinders >= 6 ? 1.333 : 2.0;
 
     this.engineOsc1?.frequency.setTargetAtTime(baseHz, now, 0.03);
     this.engineOsc2?.frequency.setTargetAtTime(baseHz * harmMult, now, 0.03);
     this.engineSub?.frequency.setTargetAtTime(baseHz * 0.5, now, 0.03);
 
-    const engVol = (0.04 + state.throttle * 0.14 + rpmFrac * 0.06) * settings.engineVolume;
-    this.engineGain?.gain.setTargetAtTime(events.limiterCut ? engVol * 0.35 : engVol, now, 0.025);
+    const engVol = (0.028 + state.throttle * 0.095 + rpmFrac * 0.035) * settings.engineVolume;
+    this.engineGain?.gain.setTargetAtTime(events.limiterCut ? engVol * 0.42 : engVol, now, 0.065);
+    this.engineNoiseFilter?.frequency.setTargetAtTime(145 + rpmFrac * 420, now, 0.08);
+    this.engineNoiseGain?.gain.setTargetAtTime((0.008 + state.throttle * 0.035 + rpmFrac * 0.014) * settings.engineVolume, now, 0.08);
 
     // Turbo spool whine
     const boostPos = Math.max(0, state.boostBar);
     this.turboOsc?.frequency.setTargetAtTime(1200 + boostPos * 1900, now, 0.05);
-    this.turboGain?.gain.setTargetAtTime(boostPos * 0.038 * settings.engineVolume, now, 0.05);
+    this.turboGain?.gain.setTargetAtTime(boostPos * 0.022 * settings.engineVolume, now, 0.08);
 
     // Tire screech scaled to actual slip intensity across all 4 wheels
     let maxSkid = 0;

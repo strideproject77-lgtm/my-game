@@ -629,3 +629,14 @@ html, body, #app { overscroll-behavior: none; touch-action: manipulation; }
 .touch-controls .touch-right { flex-wrap: wrap; justify-content: flex-end; align-items: flex-end; max-width: 52vw; }
 .touch-controls .touch-btn.gas { width: 70px; height: 96px; border-radius: 22px; }
 .touch-controls .touch-btn.brk { width: 66px; height: 74px; border-radius: 20px; }
+
+
+/* Strong no-zoom/no-selection policy for the live game surface. */
+.hud-root, .hud-root * {
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+#viewport, #viewport canvas, .touch-controls, .touch-controls * { touch-action: none; }
+.modal-card { overscroll-behavior: contain; }

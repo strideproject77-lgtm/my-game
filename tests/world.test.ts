@@ -29,6 +29,16 @@ describe('RoadNetwork & WorldMap', () => {
     expect(map.buildings.length).toBeGreaterThan(10);
   });
 
+  it('keeps a car inside guardrails even after it crosses beyond the rail line', () => {
+    const map = new WorldMap();
+    const circuit = map.roadNetwork.getRoad('kaze-circuit')!;
+    const s = map.roadNetwork.sampleRoadAtT(circuit, 0.35);
+    const beyondRail = circuit.width * 0.5 + 10;
+    const hit = map.getRoadWallCollision(s.x + s.nx * beyondRail, s.z + s.nz * beyondRail, 1.1);
+    expect(hit).not.toBeNull();
+    expect(hit!.penetration).toBeGreaterThan(0);
+  });
+
   it('detects guardrail wall contact on touge edges', () => {
     const map = new WorldMap();
     const touge = map.roadNetwork.getRoad('touge-pass')!;

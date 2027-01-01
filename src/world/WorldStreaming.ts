@@ -249,11 +249,20 @@ export class WorldStreaming {
         const yaw = Math.atan2(s.tx, s.tz);
         const halfW = s.width * 0.5 + 0.35;
 
-        if (road.guardrails && i % 2 === 0) {
+        if (road.guardrails && (road.closed || i < road.samples.length - 1)) {
+          const next = road.samples[(i + 1) % road.samples.length];
+          const dx = next.x - s.x;
+          const dz = next.z - s.z;
+          const segmentLength = Math.hypot(dx, dz) + 0.55;
+          const segmentYaw = Math.atan2(dx, dz);
           for (const side of [-1, 1]) {
-            dummy.position.set(s.x + s.nx * halfW * side, s.y + 0.55, s.z + s.nz * halfW * side);
-            dummy.rotation.set(0, yaw, 0);
-            dummy.scale.set(0.22, 0.58, 7.2);
+            dummy.position.set(
+              (s.x + next.x) * 0.5 + (s.nx + next.nx) * halfW * 0.5 * side,
+              (s.y + next.y) * 0.5 + 0.72,
+              (s.z + next.z) * 0.5 + (s.nz + next.nz) * halfW * 0.5 * side
+            );
+            dummy.rotation.set(0, segmentYaw, 0);
+            dummy.scale.set(0.34, 1.12, segmentLength);
             dummy.updateMatrix();
             railPositions.push(dummy.matrix.clone());
           }

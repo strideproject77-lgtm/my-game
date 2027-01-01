@@ -282,7 +282,7 @@ export class HUD {
     }
 
     // Drift combo popup
-    if (s.isDrifting && s.driftScoreCurrent > 25) {
+    if (s.isDrifting && s.driftScoreCurrent > 25 && engine.raceManager.phase === 'idle') {
       this.driftBannerEl.classList.remove('hidden');
       this.driftBannerEl.innerHTML = `<span>DRIFT ${Math.round(Math.abs(s.driftAngleDeg))}°</span><strong>+${Math.round(s.driftScoreCurrent).toLocaleString()}</strong>`;
     } else {
@@ -310,10 +310,10 @@ export class HUD {
       this.countdownEl.classList.add('hidden');
     }
 
-    if (this.toastTimer > 0) {
-      this.toastTimer -= 0.016;
-      if (this.toastTimer <= 0) this.toastEl.classList.add('hidden');
-    }
+    if (this.toastTimer > 0) this.toastTimer -= 0.016;
+    // Keep transient notifications out of the driver's sightline during active races.
+    if (rm.activeRace && rm.phase !== 'finished') this.toastEl.classList.add('hidden');
+    else if (this.toastTimer <= 0) this.toastEl.classList.add('hidden');
 
     this.drawMinimap(engine);
   }
