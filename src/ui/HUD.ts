@@ -132,8 +132,9 @@ export class HUD {
 
       <div class="touch-controls ui-overlay">
         <div class="touch-left">
-          <button id="t-left" class="touch-btn">◀</button>
-          <button id="t-right" class="touch-btn">▶</button>
+          <div id="t-steer" class="steer-pad" role="slider" aria-label="Steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
+            <span>◀</span><i class="steer-knob"></i><span>▶</span>
+          </div>
         </div>
         <div class="touch-right">
           <button id="t-shift-dn" class="touch-btn sm">−</button>
@@ -196,8 +197,35 @@ export class HUD {
       });
       btn.addEventListener('pointercancel', onUp);
     };
-    bindHold('#t-left', () => handlers.onTouch({ steer: -1 }), () => handlers.onTouch({ steer: 0 }));
-    bindHold('#t-right', () => handlers.onTouch({ steer: 1 }), () => handlers.onTouch({ steer: 0 }));
+    // Analog steering: drag left/right; the further from centre, the more lock.
+    const pad = this.el.querySelector('#t-steer') as HTMLElement;
+    const knob = pad.querySelector('.steer-knob') as HTMLElement;
+    let steerPointer: number | null = null;
+    const setSteer = (value: number) => {
+      handlers.onTouch({ steer: value });
+      knob.style.transform = `translateX(${value * pad.clientWidth * 0.36}px)`;
+      pad.setAttribute('aria-valuenow', String(Math.round(value * 100)));
+    };
+    const steerFrom = (e: PointerEvent) => {
+      const box = pad.getBoundingClientRect();
+      const value = (e.clientX - (box.left + box.width / 2)) / (box.width * 0.4);
+      setSteer(Math.max(-1, Math.min(1, value)));
+    };
+    const release = (e: PointerEvent) => {
+      if (e.pointerId !== steerPointer) return;
+      steerPointer = null;
+      setSteer(0);
+    };
+    pad.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      steerPointer = e.pointerId;
+      pad.setPointerCapture(e.pointerId);
+      steerFrom(e);
+    });
+    pad.addEventListener('pointermove', (e) => { if (e.pointerId === steerPointer) steerFrom(e); });
+    pad.addEventListener('pointerup', release);
+    pad.addEventListener('pointercancel', release);
+    pad.addEventListener('lostpointercapture', release);
     bindHold('#t-gas', () => handlers.onTouch({ throttle: 1 }), () => handlers.onTouch({ throttle: 0 }));
     bindHold('#t-brk', () => handlers.onTouch({ brake: 1 }), () => handlers.onTouch({ brake: 0 }));
     bindHold('#t-hb', () => handlers.onTouch({ handbrake: 1 }), () => handlers.onTouch({ handbrake: 0 }));

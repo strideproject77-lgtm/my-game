@@ -28,6 +28,7 @@ import type {
 } from '../core/types.ts';
 import { EngineSim } from './EngineSim.ts';
 import { computeAckermannAngles, computeWheelSuspension, getEffectiveRestLengths } from './Suspension.ts';
+import { playerSteerRate, playerSteerTarget } from './Steering.ts';
 import { computeTireForces, SURFACE_GRIP, TIRE_COMPOUNDS } from './TireModel.ts';
 import { TransmissionSim } from './Transmission.ts';
 
@@ -236,18 +237,25 @@ export class VehiclePhysics {
 
     // Smooth driver inputs for realistic weight transfer & keyboard drivability
     const sens = clamp(assists.steerSensitivity, 0.4, 1.8);
-    // Speed-sensitive steering limit prevents twitchy high-speed spinouts while keeping drift angle accessible
-    const speedSteerScale = clamp(1.0 - (speedMs / 75) * 0.42, 0.56, 1.0);
-    let desiredSteer = clamp(input.steer * sens * speedSteerScale, -1, 1);
-
-    // Subtle counter-steer assist when drifting (optional accessibility)
-    if (assists.autoCounterSteer > 0.01 && Math.abs(forwardSpeed) > 6) {
-      const slipVelAngle = Math.atan2(lateralSpeed, Math.max(2, Math.abs(forwardSpeed)));
-      const autoCS = clamp(slipVelAngle * 1.45, -0.75, 0.75) * assists.autoCounterSteer;
-      desiredSteer = clamp(desiredSteer + autoCS, -1, 1);
+    let desiredSteer: number;
+    let steerRate: number;
+    if (input.player) {
+      desiredSteer = playerSteerTarget({
+        input: input.steer,
+        speedMs,
+        forwardSpeedMs: forwardSpeed,
+        lateralSpeedMs: lateralSpeed,
+        maxSteerAngleDeg: spec.suspension.maxSteerAngleDeg,
+        wheelbase: spec.base.dimensions.wheelbase,
+        sensitivity: sens,
+        counterSteerAssist: assists.autoCounterSteer
+      });
+      steerRate = playerSteerRate(this.smoothSteer, desiredSteer, speedMs, input.analogSteer === true);
+    } else {
+      const speedSteerScale = clamp(1.0 - (speedMs / 75) * 0.42, 0.56, 1.0);
+      desiredSteer = clamp(input.steer * sens * speedSteerScale, -1, 1);
+      steerRate = 5.6;
     }
-
-    const steerRate = input.usingTouch ? 9.5 : 5.6;
     this.smoothSteer += (desiredSteer - this.smoothSteer) * Math.min(1, clampedDt * steerRate);
 
     // Smart reverse handling when in automatic mode and stopped/reversing

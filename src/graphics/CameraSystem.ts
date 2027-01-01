@@ -12,6 +12,9 @@ export class CameraSystem {
   private freePitch = 0.25;
   private freeDist = 8.5;
   private initialized = false;
+  private heading = 0;
+  private lookYaw = 0;
+  private lookIdle = 0;
 
   public cycleMode(): CameraMode {
     const idx = CAMERA_ORDER.indexOf(this.mode);
@@ -43,14 +46,6 @@ export class CameraSystem {
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
     const d = spec.dimensions;
 
-    // Velocity-aligned horizontal heading for natural drift chase framing
-    const flatFwd = new THREE.Vector3(fwd.x, 0, fwd.z).normalize();
-    const velFlat = new THREE.Vector3(state.velocity.x, 0, state.velocity.z);
-    const chaseDir =
-      state.speedMs > 5.5
-        ? flatFwd.clone().lerp(velFlat.clone().normalize(), 0.32).normalize()
-        : flatFwd;
-
     // Speed-dependent FOV surge for visceral sense of speed
     const speedFovAdd = graphics.motionEffects ? clamp((state.speedKmh / 290) * 14, 0, 15) : 0;
     const targetFov = clamp(graphics.fovBase + (this.mode === 'cockpit' ? -4 : 0) + speedFovAdd, 52, 92);
@@ -61,26 +56,46 @@ export class CameraSystem {
     const targetLook = new THREE.Vector3();
 
     if (this.mode === 'chase' || this.mode === 'close-chase') {
-      const dist = this.mode === 'chase' ? Math.max(5.8, d.length * 1.48) : Math.max(4.4, d.length * 1.12);
-      const height = this.mode === 'chase' ? Math.max(2.15, d.height * 1.65) : Math.max(1.65, d.height * 1.28);
-      targetPos.copy(carPos).addScaledVector(chaseDir, -dist);
+      // Follow the car's heading (blended toward travel direction in a slide). Damping the angle rather
+      // than the position keeps the car the same size on screen at any speed.
+      let aim = Math.atan2(fwd.x, fwd.z);
+      if (state.forwardSpeedMs > 5.5) {
+        const travel = Math.atan2(state.velocity.x, state.velocity.z);
+        aim += Math.atan2(Math.sin(travel - aim), Math.cos(travel - aim)) * 0.4;
+      }
+      if (!this.initialized) this.heading = aim;
+      this.heading += Math.atan2(Math.sin(aim - this.heading), Math.cos(aim - this.heading)) * (1 - Math.exp(-5.5 * dt));
+
+      // Drag or right stick to look around; springs back once released.
+      if (Math.abs(input.freeCamDeltaX) > 0.5) {
+        this.lookYaw = clamp(this.lookYaw - input.freeCamDeltaX * 0.005 * cameraSensitivity, -Math.PI, Math.PI);
+        this.lookIdle = 0;
+      } else {
+        this.lookIdle += dt;
+        if (this.lookIdle > 0.8) this.lookYaw *= Math.exp(-4 * dt);
+      }
+      const yaw = this.heading + this.lookYaw;
+      const dir = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+
+      const speedPull = graphics.motionEffects ? clamp(state.speedKmh / 300, 0, 1) : 0;
+      const dist = (this.mode === 'chase' ? Math.max(5.6, d.length * 1.34) : Math.max(4.3, d.length * 1.02)) + speedPull * 0.7;
+      const height = this.mode === 'chase' ? Math.max(1.7, d.height * 1.4) : Math.max(1.3, d.height * 1.1);
+
+      targetPos.copy(carPos).addScaledVector(dir, -dist);
       targetPos.y += height;
       const gY = sampleGroundHeight(targetPos.x, targetPos.z);
-      if (targetPos.y < gY + 1.0) targetPos.y = gY + 1.0;
-
-      targetLook.copy(carPos).addScaledVector(fwd, 3.2);
-      targetLook.y += d.height * 0.48;
+      if (targetPos.y < gY + 0.9) targetPos.y = gY + 0.9;
+      targetLook.copy(carPos).addScaledVector(dir, 2.6);
+      targetLook.y += d.height * 0.42;
 
       if (!this.initialized) {
         this.smoothPos.copy(targetPos);
-        this.smoothLook.copy(targetLook);
         this.initialized = true;
       }
-
-      const posBlend = clamp(dt * 8.2, 0, 1);
-      const lookBlend = clamp(dt * 12.5, 0, 1);
-      this.smoothPos.lerp(targetPos, posBlend);
-      this.smoothLook.lerp(targetLook, lookBlend);
+      // Only height is smoothed, to soak up bumps and kerbs.
+      targetPos.y = lerp(this.smoothPos.y, targetPos.y, 1 - Math.exp(-9 * dt));
+      this.smoothPos.copy(targetPos);
+      this.smoothLook.copy(targetLook);
 
       camera.position.copy(this.smoothPos);
       camera.lookAt(this.smoothLook);

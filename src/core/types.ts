@@ -358,6 +358,9 @@ export interface InputState {
   freeCamDeltaY: number;
   freeCamZoom: number;
   usingTouch: boolean;
+  /** Set for the local player's input; enables speed-sensitive steering (AI drivers leave it unset). */
+  player?: boolean;
+  analogSteer?: boolean;
 }
 
 export interface CheckpointDef {

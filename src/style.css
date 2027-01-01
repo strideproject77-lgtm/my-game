@@ -614,3 +614,18 @@ html, body, #app { overscroll-behavior: none; touch-action: manipulation; }
   -webkit-tap-highlight-color: transparent;
 }
 .hud-root, .hud-root * { -webkit-touch-callout: none; }
+
+/* Analog steering pad and pedal cluster */
+.steer-pad {
+  position: relative; display: flex; align-items: center; justify-content: space-between;
+  width: clamp(138px, 38vw, 210px); height: 76px; padding: 0 12px; box-sizing: border-box;
+  border-radius: 38px; background: rgba(12, 16, 22, 0.6); border: 1px solid rgba(255, 255, 255, 0.25);
+  color: rgba(255, 255, 255, 0.55); touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.steer-knob {
+  position: absolute; left: calc(50% - 29px); top: 8px; width: 58px; height: 58px; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.28); border: 2px solid rgba(255, 255, 255, 0.7); pointer-events: none;
+}
+.touch-controls .touch-right { flex-wrap: wrap; justify-content: flex-end; align-items: flex-end; max-width: 52vw; }
+.touch-controls .touch-btn.gas { width: 70px; height: 96px; border-radius: 22px; }
+.touch-controls .touch-btn.brk { width: 66px; height: 74px; border-radius: 20px; }

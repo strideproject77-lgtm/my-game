@@ -1,4 +1,5 @@
 import { clamp } from '../core/math.ts';
+import { shapeAnalogSteer } from '../physics/Steering.ts';
 import type { ControlBindings, InputState } from '../core/types.ts';
 
 export class InputManager {
@@ -12,6 +13,7 @@ export class InputManager {
   };
   private touchActive = false;
 
+  private padButtons: boolean[] = [];
   private pendingShiftUp = false;
   private pendingShiftDown = false;
   private pendingCamera = false;
@@ -173,21 +175,32 @@ export class InputManager {
     const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
     const pad = pads?.[0];
     if (pad) {
-      const dead = 0.08;
-      const sx = pad.axes[0] ?? 0;
-      gpSteer = Math.abs(sx) > dead ? sx : 0;
+      gpSteer = shapeAnalogSteer(pad.axes[0] ?? 0, 0.08);
       gpThrottle = pad.buttons[7]?.value ?? 0; // RT / R2
       gpBrake = pad.buttons[6]?.value ?? 0;    // LT / L2
       gpHandbrake = pad.buttons[0]?.pressed ? 1 : 0;
+
+      // Edge-triggered buttons: LB/RB shift, Y camera, Back resets.
+      const tapped = (i: number) => {
+        const down = pad.buttons[i]?.pressed ?? false;
+        const fresh = down && !this.padButtons[i];
+        this.padButtons[i] = down;
+        return fresh;
+      };
+      if (tapped(4)) this.pendingShiftDown = true;
+      if (tapped(5)) this.pendingShiftUp = true;
+      if (tapped(3)) this.pendingCamera = true;
+      if (tapped(8)) this.pendingReset = true;
+      // Right stick looks around.
+      this.camDeltaX += shapeAnalogSteer(pad.axes[2] ?? 0, 0.15) * 14;
+      this.camDeltaY += shapeAnalogSteer(pad.axes[3] ?? 0, 0.15) * 10;
     }
 
     const throttle = clamp(Math.max(kbThrottle, gpThrottle, this.touchState.throttle), 0, 1);
     const brake = clamp(Math.max(kbBrake, gpBrake, this.touchState.brake), 0, 1);
-    const steer = clamp(
-      Math.abs(gpSteer) > 0.08 ? gpSteer : Math.abs(this.touchState.steer) > 0.02 ? this.touchState.steer : kbSteer,
-      -1,
-      1
-    );
+    const touchSteer = shapeAnalogSteer(this.touchState.steer, 0.06);
+    const analogSteer = gpSteer !== 0 || touchSteer !== 0;
+    const steer = clamp(gpSteer !== 0 ? gpSteer : touchSteer !== 0 ? touchSteer : kbSteer, -1, 1);
     const handbrake = clamp(Math.max(kbHandbrake, gpHandbrake, this.touchState.handbrake), 0, 1);
 
     const out: InputState = {
@@ -206,7 +219,9 @@ export class InputManager {
       freeCamDeltaX: this.camDeltaX,
       freeCamDeltaY: this.camDeltaY,
       freeCamZoom: this.camZoom,
-      usingTouch: this.touchActive && Math.abs(this.touchState.steer) > 0.01
+      usingTouch: this.touchActive && Math.abs(this.touchState.steer) > 0.01,
+      player: true,
+      analogSteer
     };
 
     this.pendingShiftUp = false;
