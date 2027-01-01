@@ -4,7 +4,7 @@ import { RoadDef, RoadNetwork } from './RoadNetwork.ts';
 
 interface TrafficCar {
   mesh: THREE.Group; road: RoadDef; t: number; direction: 1 | -1; laneOffset: number;
-  baseSpeedMs: number; currentSpeedMs: number; position: Vec3; yaw: number;
+  baseSpeedMs: number; currentSpeedMs: number; position: Vec3; yaw: number; routeSeed: number;
 }
 export interface TrafficSnapshot {
   roadId: string; t: number; direction: 1 | -1; laneOffset: number; speedMs: number; position: Vec3;
@@ -33,15 +33,17 @@ function createTrafficCarMesh(colorHex: number): THREE.Group {
   return g;
 }
 
+interface RoadExit { road: RoadDef; t: number; direction: 1 | -1; distance: number; }
 export class TrafficAI {
   public readonly group = new THREE.Group();
   private cars: TrafficCar[] = [];
   private roadNetwork: RoadNetwork;
+  private readonly roads: RoadDef[];
 
   constructor(roadNetwork: RoadNetwork, count = 26) {
     this.roadNetwork = roadNetwork;
-    const activeRoads = [roadNetwork.getRoad('city-ring'), roadNetwork.getRoad('coastal-loop'), roadNetwork.getRoad('touge-pass')]
-      .filter((road): road is RoadDef => Boolean(road));
+    this.roads = roadNetwork.roads;
+    const activeRoads = this.roads.filter(road => road.surface !== 'circuit' && road.totalLength > 180);
     for (let i = 0; i < count; i++) {
       const road = activeRoads[i % activeRoads.length];
       const direction: 1 | -1 = i % 2 === 0 ? 1 : -1;
@@ -50,8 +52,8 @@ export class TrafficAI {
       const mesh = createTrafficCarMesh(TRAFFIC_COLORS[i % TRAFFIC_COLORS.length]);
       this.group.add(mesh);
       const car: TrafficCar = {
-        mesh, road, t, direction, laneOffset,
-        baseSpeedMs: road.id === 'coastal-loop' ? 24 + (i % 4) * 3 : road.id === 'touge-pass' ? 12 + (i % 3) * 2 : 13 + (i % 4) * 2,
+        mesh, road, t, direction, laneOffset, routeSeed: i,
+        baseSpeedMs: road.surface === 'gravel' ? 10 + (i % 3) * 2 : road.id === 'coastal-loop' ? 24 + (i % 4) * 3 : 13 + (i % 4) * 2,
         currentSpeedMs: 14, position: { x: 0, y: 2, z: 0 }, yaw: 0
       };
       this.cars.push(car);
@@ -79,9 +81,45 @@ export class TrafficAI {
   }
 
   private distanceAhead(fromT: number, toT: number, direction: 1 | -1, road: RoadDef): number {
-    let distance = (toT - fromT) * road.totalLength * direction;
-    if (road.closed) distance = ((distance % road.totalLength) + road.totalLength) % road.totalLength;
+    const distance = (toT - fromT) * road.totalLength * direction;
+    if (road.closed) return ((distance % road.totalLength) + road.totalLength) % road.totalLength;
     return distance;
+  }
+
+  private findRoadExit(car: TrafficCar): RoadExit | null {
+    const endpointT = car.direction === 1 ? 1 : 0;
+    const endpoint = this.roadNetwork.sampleRoadAtT(car.road, endpointT);
+    const exits: RoadExit[] = [];
+    for (const road of this.roads) {
+      if (road.id === car.road.id || road.closed || road.surface === 'circuit') continue;
+      for (const candidateT of [0, 1]) {
+        const sample = this.roadNetwork.sampleRoadAtT(road, candidateT);
+        const distance = Math.hypot(sample.x - endpoint.x, sample.z - endpoint.z);
+        if (distance > 28 || Math.abs(sample.y - endpoint.y) > 10) continue;
+        exits.push({ road, t: candidateT === 0 ? 0.012 : 0.988, direction: candidateT === 0 ? 1 : -1, distance });
+      }
+    }
+    if (!exits.length) return null;
+    exits.sort((a, b) => a.distance - b.distance || a.road.id.localeCompare(b.road.id));
+    const choice = exits[car.routeSeed % Math.min(2, exits.length)];
+    return choice;
+  }
+
+  private advanceRoute(car: TrafficCar): void {
+    const exit = this.findRoadExit(car);
+    if (exit) {
+      car.road = exit.road;
+      car.t = exit.t;
+      car.direction = exit.direction;
+      car.laneOffset = car.direction === 1 ? -car.road.width * 0.24 : car.road.width * 0.24;
+      car.baseSpeedMs = car.road.surface === 'gravel' ? 10 + (car.routeSeed % 3) * 2 : car.road.id === 'coastal-loop' ? 24 + (car.routeSeed % 4) * 3 : 13 + (car.routeSeed % 4) * 2;
+      car.currentSpeedMs = Math.min(car.currentSpeedMs, car.baseSpeedMs);
+      car.routeSeed = (car.routeSeed + 1) % 997;
+    } else {
+      car.direction = car.direction === 1 ? -1 : 1;
+      car.laneOffset = car.direction === 1 ? -car.road.width * 0.24 : car.road.width * 0.24;
+      car.t = THREE.MathUtils.clamp(car.t, 0.04, 0.96);
+    }
   }
 
   public step(dt: number, playerPos: Vec3): Array<{ pos: Vec3; radius: number }> {
@@ -100,12 +138,13 @@ export class TrafficAI {
         if (lead.road.id !== car.road.id || lead.direction !== car.direction ||
             Math.abs(lead.laneOffset - car.laneOffset) > 3.4) continue;
         const gap = this.distanceAhead(car.t, lead.t, car.direction, car.road);
-        if (gap < 0.2 || gap > 30) continue;
-        targetSpeed = Math.min(targetSpeed, lead.currentSpeedMs + Math.max(0, gap - 7) * 0.75);
+        if (gap < 0.2 || gap > 34) continue;
+        const safeSpeed = lead.currentSpeedMs + Math.max(0, gap - 8) * 0.68;
+        targetSpeed = Math.min(targetSpeed, safeSpeed);
       }
       if (playerRoad?.road.id === car.road.id && Math.abs(playerRoad.signedLateral - car.laneOffset) < 3.4) {
         const gap = this.distanceAhead(car.t, playerRoad.sample.t, car.direction, car.road);
-        if (gap > 0.2 && gap < 24) {
+        if (gap > 0.2 && gap < 26) {
           const cap = gap < 7 ? 0.8 : Math.min(car.baseSpeedMs, 0.8 + (gap - 7) * 1.15);
           targetSpeed = Math.min(targetSpeed, cap);
         }
@@ -118,13 +157,12 @@ export class TrafficAI {
       const targetSpeed = targetSpeeds[i];
       const rate = targetSpeed < car.currentSpeedMs ? 7.5 : 2.6;
       car.currentSpeedMs = Math.max(0, car.currentSpeedMs + THREE.MathUtils.clamp(targetSpeed - car.currentSpeedMs, -rate * stepDt, rate * stepDt));
-      car.t += car.currentSpeedMs * stepDt / Math.max(10, car.road.totalLength) * car.direction;
-      if (car.road.closed) car.t = ((car.t % 1) + 1) % 1;
-      else if (car.t > 0.96 || car.t < 0.04) {
-        car.direction = car.direction === 1 ? -1 : 1;
-        car.laneOffset = car.direction === 1 ? -car.road.width * 0.24 : car.road.width * 0.24;
-        car.t = THREE.MathUtils.clamp(car.t, 0.05, 0.95);
-      }
+      const nextT = car.t + car.currentSpeedMs * stepDt / Math.max(10, car.road.totalLength) * car.direction;
+      if (car.road.closed) car.t = ((nextT % 1) + 1) % 1;
+      else if (nextT >= 0.985 || nextT <= 0.015) {
+        car.t = nextT >= 0.985 ? 1 : 0;
+        this.advanceRoute(car);
+      } else car.t = nextT;
       this.placeCar(car);
       const dx = playerPos.x - car.position.x, dz = playerPos.z - car.position.z;
       if (dx * dx + dz * dz < 3.2 * 3.2) hitList.push({ pos: { ...car.position }, radius: 1.9 });
