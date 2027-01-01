@@ -605,19 +605,21 @@ export function buildVehicleRig(
     }
     const springGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(springPoints), 128, 0.012, 6, false);
     const spring = new THREE.Mesh(springGeo, new THREE.MeshStandardMaterial({ color: 0xd5d9df, metalness: 0.82, roughness: 0.28 }));
-    spring.position.set(isLeft ? radius * 0.46 : -radius * 0.46, radius * 0.34, -0.015);
-    spring.scale.y = isFront ? 0.7 : 0.74;
+    // Keep coil-over hardware inside the wheel envelope, tucked behind the hub.
+    // The previous outboard offset pushed springs beyond the tyre sidewall.
+    spring.position.set(0, radius * 0.58, -radius * 0.28);
+    spring.scale.y = isFront ? 0.58 : 0.62;
     spring.castShadow = true;
     pivot.add(spring);
     suspensionSprings.push(spring);
 
     const damperBody = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.42, 12), new THREE.MeshStandardMaterial({ color: 0x252a31, metalness: 0.68, roughness: 0.34 }));
-    damperBody.position.set(isLeft ? radius * 0.46 : -radius * 0.46, radius * 0.49, 0);
+    damperBody.position.set(0, radius * 0.68, -radius * 0.28);
     pivot.add(damperBody);
     suspensionBodies.push(damperBody);
 
     const damperRod = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.32, 10), new THREE.MeshStandardMaterial({ color: 0xb8c1cb, metalness: 0.94, roughness: 0.16 }));
-    damperRod.position.set(isLeft ? radius * 0.46 : -radius * 0.46, radius * 0.76, 0);
+    damperRod.position.set(0, radius * 0.9, -radius * 0.28);
     pivot.add(damperRod);
     suspensionRods.push(damperRod);
 
@@ -701,7 +703,7 @@ export function syncVehicleRig(
     pivot.position.set(wt.worldWheelPos.x, wt.worldWheelPos.y, wt.worldWheelPos.z);
     const restLength = isFront ? spec.suspension.frontRestLength : spec.suspension.rearRestLength;
     const suspensionScale = THREE.MathUtils.clamp(wt.suspensionLength / Math.max(0.12, restLength), 0.72, 1.18);
-    rig.suspensionSprings[i].scale.y = suspensionScale * (isFront ? 0.7 : 0.74);
+    rig.suspensionSprings[i].scale.y = suspensionScale * (isFront ? 0.58 : 0.62);
     rig.suspensionBodies[i].scale.y = suspensionScale;
     rig.suspensionRods[i].scale.y = suspensionScale;
 

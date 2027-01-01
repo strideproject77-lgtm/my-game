@@ -199,9 +199,21 @@ export class WorldStreaming {
       const x = posAttr.getX(i);
       const z = posAttr.getZ(i);
       const sample = worldMap.sampleHeight(x, z);
-      // Slight offset underneath roads to eliminate Z-fighting
-      const yOffset = sample.surface === 'asphalt' || sample.surface === 'circuit' || sample.surface === 'tunnel' ? -0.14 : -0.04;
-      posAttr.setY(i, sample.height + yOffset);
+      // Carve a broad sub-grade beneath the complete road corridor. The terrain grid
+      // is intentionally coarse for mobile, so lower nearby vertices to prevent
+      // interpolated terrain triangles from punching through the road ribbon.
+      const nearest = worldMap.roadNetwork.findNearestRoad(x, z, 118);
+      let terrainY = sample.height - 0.04;
+      if (nearest) {
+        const roadHalf = nearest.road.width * 0.5;
+        const lateral = Math.abs(nearest.signedLateral);
+        if (lateral <= roadHalf + 16) {
+          const edgeFade = THREE.MathUtils.smoothstep(lateral, roadHalf + 3, roadHalf + 16);
+          const roadBed = nearest.sample.y - 0.62;
+          terrainY = THREE.MathUtils.lerp(roadBed, sample.height - 0.04, edgeFade);
+        }
+      }
+      posAttr.setY(i, terrainY);
 
       if (sample.height < WATER_LEVEL + 1.0) {
         color.setHex(0xb39f7e); // shoreline sand
@@ -362,39 +374,73 @@ export class WorldStreaming {
     const warehouseMat = new THREE.MeshStandardMaterial({ color: 0x4b5563, metalness: 0.45, roughness: 0.55 });
 
     for (const b of worldMap.buildings) {
-      if (b.style === 'traditional') {
-        const house = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), woodMat);
-        house.position.set(b.x, b.y + b.h * 0.5, b.z);
-        house.castShadow = true;
-        house.receiveShadow = true;
-        this.group.add(house);
+      const seed = Math.abs(Math.floor(hash2D(Math.round(b.x * 3), Math.round(b.z * 5)) * 10000));
+      const variation = (seed % 7);
+      const building = new THREE.Group();
+      building.position.set(b.x, b.y, b.z);
+      building.rotation.y = (hash2D(seed, 31) - 0.5) * 0.24;
 
-        const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(b.w, b.d) * 0.78, 3.8, 4), roofTileMat);
-        roof.position.set(b.x, b.y + b.h + 1.8, b.z);
-        roof.rotation.y = Math.PI * 0.25;
-        this.group.add(roof);
+      const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, cast = true) => {
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.position.set(x, y, z);
+        mesh.castShadow = cast;
+        mesh.receiveShadow = true;
+        building.add(mesh);
+        return mesh;
+      };
+
+      if (b.style === 'traditional') {
+        const timber = new THREE.MeshStandardMaterial({ color: variation % 2 ? 0x604333 : 0x75604a, roughness: 0.88 });
+        const plaster = new THREE.MeshStandardMaterial({ color: variation % 2 ? 0xe7ddc8 : 0xd6c9b2, roughness: 0.94 });
+        add(new THREE.BoxGeometry(b.w, b.h, b.d), plaster, 0, b.h * 0.5, 0);
+        // Dark exposed timber frame and deep verandah.
+        for (const side of [-1, 1]) {
+          for (let x = -1; x <= 1; x++) {
+            add(new THREE.BoxGeometry(0.16, b.h * 0.92, 0.18), timber, x * b.w * 0.34, b.h * 0.48, side * b.d * 0.505);
+          }
+          add(new THREE.BoxGeometry(b.w * 1.08, 0.18, 0.42), timber, 0, b.h * 0.34, side * b.d * 0.58);
+          for (let floor = 1; floor <= 2; floor++) {
+            add(new THREE.BoxGeometry(b.w * 0.13, 0.9, 0.035), trimMat, 0, b.h * (floor * 0.29), side * (b.d * 0.512));
+          }
+        }
+        // Asymmetric gabled roof with overhanging eaves and ridge beam.
+        const roofGroup = new THREE.Group();
+        const roofHalf = b.w * 0.62;
+        const roofRise = 1.8 + variation * 0.18;
+        for (const side of [-1, 1]) {
+          const panel = add(new THREE.BoxGeometry(roofHalf * 1.45, 0.16, b.d * 1.22), roofTileMat, side * roofHalf * 0.36, b.h + roofRise * 0.5, 0);
+          panel.rotation.z = side * -Math.atan2(roofRise, roofHalf);
+          add(new THREE.BoxGeometry(b.w * 0.08, 0.22, b.d * 1.28), timber, 0, b.h + roofRise, 0);
+        }
+        // Stone foundation blocks.
+        add(new THREE.BoxGeometry(b.w * 1.05, 0.42, b.d * 1.05), new THREE.MeshStandardMaterial({ color: 0x68645b, roughness: 1 }), 0, 0.21, 0);
       } else if (b.style === 'warehouse') {
-        const wh = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), warehouseMat);
-        wh.position.set(b.x, b.y + b.h * 0.5, b.z);
-        wh.castShadow = true;
-        wh.receiveShadow = true;
-        this.group.add(wh);
+        add(new THREE.BoxGeometry(b.w, b.h, b.d), warehouseMat, 0, b.h * 0.5, 0);
+        const ribMat = new THREE.MeshStandardMaterial({ color: 0x7b8790, metalness: 0.62, roughness: 0.46 });
+        const ribCount = Math.max(6, Math.floor(b.w / 2.8));
+        for (let i = 0; i <= ribCount; i++) {
+          const x = -b.w * 0.48 + (b.w * 0.96 * i / ribCount);
+          add(new THREE.BoxGeometry(0.055, b.h * 0.94, 0.06), ribMat, x, b.h * 0.5, b.d * 0.505);
+        }
+        // Saw-tooth roof modules and loading-bay frames create a distinct industrial silhouette.
+        const modules = 2 + variation % 3;
+        for (let i = 0; i < modules; i++) {
+          const z = -b.d * 0.38 + i * (b.d * 0.76 / Math.max(1, modules - 1));
+          const roof = add(new THREE.BoxGeometry(b.w * 1.08, 0.28, b.d / modules * 0.88), roofTileMat, 0, b.h + 0.24 + (i % 2) * 0.6, z);
+          roof.rotation.z = (i % 2 ? 1 : -1) * 0.035;
+          const doorMat = new THREE.MeshStandardMaterial({ color: 0x303943, metalness: 0.3, roughness: 0.7 });
+          add(new THREE.BoxGeometry(b.w * (0.18 + (i % 2) * 0.04), b.h * 0.54, 0.12), doorMat, (i - (modules - 1) / 2) * b.w * 0.29, b.h * 0.28, -b.d * 0.508);
+          add(new THREE.BoxGeometry(b.w * 0.23, 0.14, 0.18), satinMetal, (i - (modules - 1) / 2) * b.w * 0.29, b.h * 0.56, -b.d * 0.52);
+        }
       } else if (b.style === 'garage') {
         const gMat = new THREE.MeshStandardMaterial({ color: 0x242830, metalness: 0.4, roughness: 0.4 });
-        const gm = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), gMat);
-        gm.position.set(b.x, b.y + b.h * 0.5, b.z);
-        gm.castShadow = true;
-        this.group.add(gm);
-
-        const signMat = new THREE.MeshStandardMaterial({
-          color: 0xff3b30,
-          emissive: 0xff3b30,
-          emissiveIntensity: 1.8
-        });
+        add(new THREE.BoxGeometry(b.w, b.h, b.d), gMat, 0, b.h * 0.5, 0);
+        const shutterMat = new THREE.MeshStandardMaterial({ color: 0x737d87, metalness: 0.58, roughness: 0.38 });
+        add(new THREE.BoxGeometry(b.w * 0.62, b.h * 0.57, 0.18), shutterMat, 0, b.h * 0.31, -b.d * 0.51);
+        for (let slat = 0; slat < 9; slat++) add(new THREE.BoxGeometry(b.w * 0.6, 0.035, 0.2), trimMat, 0, b.h * (0.06 + slat * 0.063), -b.d * 0.52);
+        const signMat = new THREE.MeshStandardMaterial({ color: 0xff3b30, emissive: 0xff3b30, emissiveIntensity: 1.8 });
         this.neonMaterials.push(signMat);
-        const sign = new THREE.Mesh(new THREE.BoxGeometry(b.w * 0.85, 0.8, 0.4), signMat);
-        sign.position.set(b.x, b.y + b.h - 1.0, b.z - b.d * 0.51);
-        this.group.add(sign);
+        add(new THREE.BoxGeometry(b.w * 0.78, 0.68, 0.3), signMat, 0, b.h - 1.0, -b.d * 0.52);
       } else {
         let winTex = texCache.get(b.accentColor);
         if (!winTex) {
@@ -402,30 +448,39 @@ export class WorldStreaming {
           texCache.set(b.accentColor, winTex);
         }
         const bMat = new THREE.MeshStandardMaterial({
-          map: winTex,
-          emissiveMap: winTex,
-          emissive: new THREE.Color(0xffffff),
-          emissiveIntensity: 0.35,
-          roughness: 0.36,
-          metalness: 0.45
+          map: winTex, emissiveMap: winTex, emissive: new THREE.Color(0xffffff),
+          emissiveIntensity: 0.26, roughness: 0.36, metalness: 0.45
         });
-        const tower = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), bMat);
-        tower.position.set(b.x, b.y + b.h * 0.5, b.z);
-        tower.castShadow = true;
-        tower.receiveShadow = true;
-        this.group.add(tower);
-
-        // Glowing neon crown stripe
-        const crownMat = new THREE.MeshStandardMaterial({
-          color: b.accentColor,
-          emissive: b.accentColor,
-          emissiveIntensity: 1.6
-        });
+        // Tapered podium + offset upper volumes break the repeated cuboid skyline.
+        const podiumH = b.h * (0.12 + (variation % 3) * 0.025);
+        add(new THREE.BoxGeometry(b.w * 1.08, podiumH, b.d * 1.08), warehouseMat, 0, podiumH * 0.5, 0);
+        const towerW = b.w * (0.78 + (variation % 3) * 0.055);
+        const towerD = b.d * (0.78 + ((variation + 1) % 3) * 0.055);
+        const tower = add(new THREE.BoxGeometry(towerW, b.h - podiumH, towerD), bMat, (variation % 2 ? -1 : 1) * b.w * 0.045, podiumH + (b.h - podiumH) * 0.5, 0);
+        tower.rotation.y = (variation - 3) * 0.018;
+        // Recessed balcony bands, corner fins, floor slabs and rooftop machinery.
+        const floors = Math.max(4, Math.floor(b.h / 4.2));
+        for (let floor = 1; floor <= floors; floor++) {
+          const y = podiumH + (b.h - podiumH) * floor / (floors + 1);
+          if ((floor + variation) % 3 !== 0) {
+            for (const side of [-1, 1]) {
+              const balcony = add(new THREE.BoxGeometry(towerW * 0.92, 0.11, 0.62), satinMetal, 0, y, side * towerD * 0.5);
+              balcony.position.z += side * 0.12;
+            }
+          }
+        }
+        const finCount = 2 + variation % 4;
+        for (let fin = 0; fin < finCount; fin++) {
+          const x = -towerW * 0.44 + fin * towerW * 0.88 / Math.max(1, finCount - 1);
+          add(new THREE.BoxGeometry(0.16, b.h * 0.88, 0.22), carbonMat, x, b.h * 0.56, towerD * 0.51);
+        }
+        const crownMat = new THREE.MeshStandardMaterial({ color: b.accentColor, emissive: b.accentColor, emissiveIntensity: 1.15 });
         this.neonMaterials.push(crownMat);
-        const crown = new THREE.Mesh(new THREE.BoxGeometry(b.w + 0.5, 1.2, b.d + 0.5), crownMat);
-        crown.position.set(b.x, b.y + b.h - 1.4, b.z);
-        this.group.add(crown);
+        add(new THREE.BoxGeometry(towerW * (0.55 + variation * 0.035), 0.5 + variation * 0.08, towerD * 0.55), crownMat, 0, b.h + 0.22, 0);
+        const roofUnit = add(new THREE.BoxGeometry(towerW * 0.28, 0.7, towerD * 0.24), warehouseMat, towerW * 0.2, b.h + 0.55, -towerD * 0.12);
+        roofUnit.rotation.y = variation * 0.12;
       }
+      this.group.add(building);
     }
 
     // 5. Japanese vermilion Torii gates marking the Shrine Forest Trail entrance
