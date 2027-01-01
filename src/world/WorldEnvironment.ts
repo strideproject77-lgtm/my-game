@@ -49,6 +49,7 @@ export class WorldEnvironment {
     receiveShadow = true
   ): THREE.InstancedMesh | null {
     if (matrices.length === 0) return null;
+    if (geometry.getAttribute('uv') && !geometry.getAttribute('uv2')) geometry.setAttribute('uv2', geometry.getAttribute('uv').clone());
     const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
     mesh.instanceMatrix.setUsage(THREE.StaticDrawUsage);
     for (let i = 0; i < matrices.length; i++) mesh.setMatrixAt(i, matrices[i]);

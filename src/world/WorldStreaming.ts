@@ -216,6 +216,7 @@ function buildRoadShoulderRibbon(road: RoadDef, material: THREE.Material): THREE
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setAttribute('uv2', geometry.getAttribute('uv').clone());
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   const mesh = new THREE.Mesh(geometry, material);
@@ -278,6 +279,7 @@ export class WorldStreaming {
       colors[i * 3 + 2] = color.b;
     }
 
+    terrainGeo.setAttribute('uv2', terrainGeo.getAttribute('uv').clone());
     terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     terrainGeo.computeVertexNormals();
     const terrainMat = new THREE.MeshStandardMaterial({
@@ -489,6 +491,7 @@ export class WorldStreaming {
       building.rotation.y = (hash2D(seed, 31) - 0.5) * 0.24;
 
       const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, cast = true) => {
+        if (geometry.getAttribute('uv') && !geometry.getAttribute('uv2')) geometry.setAttribute('uv2', geometry.getAttribute('uv').clone());
         const mesh = new THREE.Mesh(geometry, material);
         mesh.position.set(x, y, z);
         mesh.castShadow = cast;
