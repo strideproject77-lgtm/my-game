@@ -651,9 +651,12 @@ export class GameEngine {
 
   public getDistrictName(): string {
     const p = this.playerPhysics.state.position;
-    if (p.z < -120) return 'Mount Kaze Touge';
+    if (p.z < -120 && p.x > -300) return 'Mount Kaze Touge';
+    if (p.x < -300 && p.z < -330) return 'Alpine Ridge Highway';
+    if (p.x > 700 && p.z > 170 && p.z < 680) return 'East Coast Run';
     if (p.x > 330 && p.z > 20 && p.z < 460) return 'Kaze GP Circuit';
-    if (p.x < -300 && p.z > 120) return 'Hinoki Forest Shrine';
+    if (p.x < -300 && p.z > 120 && p.z < 700) return 'Hinoki Forest Shrine';
+    if (p.z > 700 && p.x < 500) return 'South Valley Rally';
     if (p.z > 420 && Math.abs(p.x - 20) < 220) return 'Harbor Industrial Port';
     if (Math.hypot(p.x, p.z - 160) < 310) return 'Shinjuku Neon District';
     return 'Wangan Bay Coast';

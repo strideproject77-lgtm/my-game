@@ -39,6 +39,19 @@ describe('RoadNetwork & WorldMap', () => {
     expect(hit!.penetration).toBeGreaterThan(0);
   });
 
+  it('adds connected alpine, coastal and rally routes to the open-world network', () => {
+    const rn = new RoadNetwork();
+    const alpine = rn.getRoad('alpine-ridge')!;
+    const coast = rn.getRoad('east-coast-run')!;
+    const rally = rn.getRoad('south-valley-rally')!;
+    expect(alpine.totalLength).toBeGreaterThan(650);
+    expect(coast.totalLength).toBeGreaterThan(650);
+    expect(rally.totalLength).toBeGreaterThan(700);
+    expect(alpine.surface).toBe('asphalt');
+    expect(coast.samples.some((sample) => sample.isBridge)).toBe(true);
+    expect(rally.surface).toBe('gravel');
+  });
+
   it('keeps ordinary touge roads open without artificial guardrail collisions', () => {
     const map = new WorldMap();
     const touge = map.roadNetwork.getRoad('touge-pass')!;

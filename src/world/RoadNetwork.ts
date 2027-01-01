@@ -287,7 +287,22 @@ export class RoadNetwork {
           { x: 360, y: 2.2, z: 60 }
         ],
         12
-      )
+      ),
+      buildRoad('alpine-ridge', 'Alpine Ridge Highway', false, 15, 'asphalt', false, [
+        { x: -240, y: 92, z: -310 }, { x: -390, y: 101, z: -390 },
+        { x: -560, y: 88, z: -520 }, { x: -430, y: 55, z: -600 },
+        { x: -260, y: 5, z: -560 }
+      ], 20),
+      buildRoad('east-coast-run', 'East Coast Run', false, 16, 'asphalt', false, [
+        { x: 640, y: 3, z: 140 }, { x: 790, y: 4, z: 230, bridge: true },
+        { x: 920, y: 5, z: 390, bridge: true }, { x: 900, y: 6, z: 560, bridge: true },
+        { x: 720, y: 5, z: 700 }, { x: 560, y: 4, z: 680 }
+      ], 18),
+      buildRoad('south-valley-rally', 'South Valley Rally Route', false, 12.5, 'gravel', false, [
+        { x: -430, y: 8, z: 650 }, { x: -250, y: 5, z: 770 },
+        { x: -40, y: 3, z: 830 }, { x: 180, y: 3, z: 810 },
+        { x: 390, y: 4, z: 740 }, { x: 560, y: 4, z: 680 }
+      ], 18)
     ];
 
     for (let r = 0; r < this.roads.length; r++) {

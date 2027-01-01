@@ -697,7 +697,7 @@ export class VehiclePhysics {
       const anchorOffset = quatRotateVec(s.quaternion, this.wheelLocalAnchors[i]);
       const ground = world.sampleGround(s.position.x + anchorOffset.x, s.position.z + anchorOffset.z);
       supportHeights.push(
-        ground.height - anchorOffset.y + radius + rest * 0.72
+        ground.height - anchorOffset.y + radius + rest * 0.56
       );
     }
     supportHeights.sort((a, b) => b - a);
@@ -711,7 +711,7 @@ export class VehiclePhysics {
 
     // Retain a conservative underbody floor for severe rollovers and recovery states.
     const centerGround = world.sampleGround(s.position.x, s.position.z);
-    const minCenterY = centerGround.height + spec.base.dimensions.cgHeight * 0.72;
+    const minCenterY = centerGround.height + spec.base.dimensions.cgHeight * 0.56;
     if (s.position.y < minCenterY) {
       s.position.y = minCenterY;
       if (s.velocity.y < 0) s.velocity.y = 0;
