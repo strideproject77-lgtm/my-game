@@ -171,7 +171,7 @@ export class RoadNetwork {
         true,
         22,
         'asphalt',
-        true,
+        false,
         [
           { x: -620, y: 4.5, z: -260 },
           { x: -260, y: 5.0, z: -560 },
@@ -195,7 +195,7 @@ export class RoadNetwork {
         false,
         13.5,
         'asphalt',
-        true,
+        false,
         [
           { x: 0, y: 2.0, z: -18 },
           { x: 0, y: 3.5, z: -170 },
@@ -295,7 +295,7 @@ export class RoadNetwork {
       this.byId.set(road.id, road);
       for (let i = 0; i < road.samples.length; i++) {
         const s = road.samples[i];
-        const pad = road.width + 24;
+        const pad = road.width + 112;
         const minCx = Math.floor((s.x - pad) / this.gridCell);
         const maxCx = Math.floor((s.x + pad) / this.gridCell);
         const minCz = Math.floor((s.z - pad) / this.gridCell);

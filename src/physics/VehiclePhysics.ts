@@ -699,7 +699,8 @@ export class VehiclePhysics {
             clamp(-s.velocity.y / 18, 0, 1)
           );
         }
-        s.velocity.y *= -0.15;
+        // The underbody safety floor is a positional guard, not a trampoline.
+        s.velocity.y = 0;
       }
     }
 

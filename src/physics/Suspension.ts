@@ -63,9 +63,11 @@ export function computeWheelSuspension(params: {
   const springForceN = rawCompressionDist * springRate + bumpStop;
 
   // Velocity positive when compressing (length shrinking)
-  const compressionVel = clamp((prevLength - safeLen) / Math.max(0.001, dt), -6.5, 6.5);
+  const compressionVel = clamp((prevLength - safeLen) / Math.max(0.001, dt), -4.8, 4.8);
   const damperCoeff = compressionVel >= 0 ? damperBump : damperRebound;
-  const damperForceN = compressionVel * damperCoeff;
+  // Limit impulses from isolated terrain samples while retaining progressive spring support.
+  const rawDamperForceN = compressionVel * damperCoeff;
+  const damperForceN = clamp(rawDamperForceN, -springForceN * 0.62, springForceN * 1.45 + 2200);
 
   const normalForceN = Math.max(0, springForceN + damperForceN + antiRollForceN);
 

@@ -152,7 +152,7 @@ export class WorldStreaming {
   constructor(worldMap: WorldMap) {
     // 1. Seamless vertex-colored Japanese terrain heightfield
     const terrainSize = WORLD_HALF_SIZE * 2;
-    const segs = 148;
+    const segs = 256;
     const terrainGeo = new THREE.PlaneGeometry(terrainSize, terrainSize, segs, segs);
     terrainGeo.rotateX(-Math.PI * 0.5);
     const posAttr = terrainGeo.attributes.position as THREE.BufferAttribute;
@@ -224,7 +224,7 @@ export class WorldStreaming {
     });
     this.roadMaterials.push(asphaltMat, circuitMat);
 
-    const railMat = new THREE.MeshStandardMaterial({ color: 0xb8bec6, metalness: 0.65, roughness: 0.35 });
+    const railMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.28, roughness: 0.62 });
     const tunnelMat = new THREE.MeshStandardMaterial({ color: 0x262930, roughness: 0.88, side: THREE.DoubleSide });
     const lampMat = new THREE.MeshStandardMaterial({
       color: 0xfff3d4,
@@ -297,7 +297,15 @@ export class WorldStreaming {
     // GPU Instanced guardrails and streetlamps for strong frame rate
     if (railPositions.length > 0) {
       const railInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), railMat, railPositions.length);
-      railPositions.forEach((m, i) => railInst.setMatrixAt(i, m));
+      const racingRed = new THREE.Color(0xd92f3a);
+      const racingWhite = new THREE.Color(0xf1f2f4);
+      railPositions.forEach((m, i) => {
+        railInst.setMatrixAt(i, m);
+        // Alternating FIA-style red/white impact blocks instead of generic silver walls.
+        railInst.setColorAt(i, i % 2 === 0 ? racingRed : racingWhite);
+      });
+      railInst.instanceMatrix.needsUpdate = true;
+      if (railInst.instanceColor) railInst.instanceColor.needsUpdate = true;
       railInst.receiveShadow = true;
       this.group.add(railInst);
     }

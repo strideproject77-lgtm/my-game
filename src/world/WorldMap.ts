@@ -86,7 +86,9 @@ export class WorldMap {
   /** Ground elevation with seamless road carving & embankments */
   public sampleHeight(x: number, z: number): { height: number; surface: SurfaceType } {
     const raw = this.sampleRawTerrain(x, z);
-    const nearest = this.roadNetwork.findNearestRoad(x, z, 38);
+    // Keep a wide, continuous cut corridor around elevated roads so the terrain mesh
+    // cannot leave mountain vertices poking through the asphalt.
+    const nearest = this.roadNetwork.findNearestRoad(x, z, 112);
     if (!nearest) {
       return {
         height: raw,
@@ -96,18 +98,19 @@ export class WorldMap {
 
     const halfW = nearest.road.width * 0.5;
     const dist = Math.abs(nearest.signedLateral);
-    if (dist <= halfW + 1.2) {
+    if (dist <= halfW + 2.0) {
       return {
         height: nearest.sample.y,
         surface: nearest.sample.surface
       };
     }
 
-    // Smooth shoulder embankment transition into natural terrain
-    const blend = smoothstep(halfW + 1.2, halfW + 20, dist);
+    // Long, smooth shoulders avoid near-vertical terrain walls beside mountain roads.
+    const shoulderEnd = halfW + 82;
+    const blend = smoothstep(halfW + 2.0, shoulderEnd, dist);
     return {
       height: lerp(nearest.sample.y, raw, blend),
-      surface: dist < halfW + 4.5 ? 'gravel' : 'grass'
+      surface: dist < halfW + 10 ? 'gravel' : 'grass'
     };
   }
 
