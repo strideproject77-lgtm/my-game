@@ -30,7 +30,6 @@ import { RaceManager } from '../racing/RaceManager.ts';
 import { computeVehicleSpec } from '../vehicles/TuningSystem.ts';
 import { createStockTuning, getVehicleSpecById, VEHICLE_CATALOG } from '../vehicles/VehicleCatalog.ts';
 import { buildVehicleRig, syncVehicleRig, VehicleRig } from '../vehicles/VehicleMeshBuilder.ts';
-import { loadPremiumVehicleAsset } from '../vehicles/PremiumVehicleAsset.ts';
 import { RoadNetwork } from '../world/RoadNetwork.ts';
 import { TrafficAI } from '../world/TrafficAI.ts';
 import { WeatherSystem } from '../world/WeatherSystem.ts';
@@ -206,7 +205,6 @@ export class GameEngine {
     }
     this.playerRig = buildVehicleRig(base, this.activeOwned.visual, true);
     this.renderer.scene.add(this.playerRig.root);
-    void loadPremiumVehicleAsset(this.playerRig, base, this.activeOwned.visual);
     syncVehicleRig(this.playerRig, this.playerPhysics.state, base, this.weather.getLighting().nightFactor);
   }
 
