@@ -35,6 +35,7 @@ import { RoadNetwork } from '../world/RoadNetwork.ts';
 import { TrafficAI } from '../world/TrafficAI.ts';
 import { WeatherSystem } from '../world/WeatherSystem.ts';
 import { WorldMap } from '../world/WorldMap.ts';
+import { WorldEnvironment } from '../world/WorldEnvironment.ts';
 import { WorldStreaming } from '../world/WorldStreaming.ts';
 
 interface AIRacer {
@@ -62,6 +63,7 @@ export class GameEngine {
   public readonly weather: WeatherSystem;
   public readonly worldCollider: WorldCollider;
   public readonly worldStreaming: WorldStreaming;
+  public readonly worldEnvironment: WorldEnvironment;
   public readonly traffic: TrafficAI;
   public readonly renderer: GameRenderer;
   public readonly cameraSystem: CameraSystem;
@@ -112,6 +114,7 @@ export class GameEngine {
     this.worldCollider = new WorldCollider(this.worldMap, this.weather);
     this.renderer = new GameRenderer(container, this.save.graphics);
     this.worldStreaming = new WorldStreaming(this.worldMap);
+    this.worldEnvironment = new WorldEnvironment(this.worldMap);
     this.traffic = new TrafficAI(this.roadNetwork, this.save.graphics.dynamicTraffic ? 24 : 0);
     this.cameraSystem = new CameraSystem();
     this.particles = new ParticleSystem();
@@ -122,6 +125,7 @@ export class GameEngine {
     this.races = buildRaceCatalog(this.roadNetwork);
 
     this.renderer.scene.add(this.worldStreaming.group);
+    this.renderer.scene.add(this.worldEnvironment.group);
     this.renderer.scene.add(this.traffic.group);
     this.renderer.scene.add(this.aiGroup);
     this.renderer.scene.add(this.remoteGroup);
@@ -673,6 +677,7 @@ export class GameEngine {
     this.multiplayer.disconnect();
     this.audio.dispose();
     this.roadSurfaceEffects.dispose();
+    this.worldEnvironment.dispose();
     this.input.dispose();
     this.renderer.dispose();
   }
