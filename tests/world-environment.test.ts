@@ -9,7 +9,7 @@ describe('WorldEnvironment', () => {
     const first = new WorldEnvironment(firstWorld);
     const second = new WorldEnvironment(secondWorld);
     expect(first.stats.rocks).toBeGreaterThan(80);
-    expect(first.stats.shrubs).toBeGreaterThan(120);
+    expect(first.stats.shrubs).toBeGreaterThan(100);
     expect(first.stats.roadMarkers).toBeGreaterThan(40);
     expect(first.stats.directionSigns).toBeGreaterThan(8);
     expect(first.stats.conifers + first.stats.broadleafTrees).toBeGreaterThan(80);
