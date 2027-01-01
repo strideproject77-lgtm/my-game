@@ -372,6 +372,9 @@ export class WorldStreaming {
     const woodMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.9 });
     const roofTileMat = new THREE.MeshStandardMaterial({ color: 0x2c323b, roughness: 0.72 });
     const warehouseMat = new THREE.MeshStandardMaterial({ color: 0x4b5563, metalness: 0.45, roughness: 0.55 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x20252b, metalness: 0.32, roughness: 0.62 });
+    const carbonMat = new THREE.MeshStandardMaterial({ color: 0x171b20, metalness: 0.52, roughness: 0.3 });
+    const satinMetal = new THREE.MeshStandardMaterial({ color: 0x9ba6af, metalness: 0.86, roughness: 0.24 });
 
     for (const b of worldMap.buildings) {
       const seed = Math.abs(Math.floor(hash2D(Math.round(b.x * 3), Math.round(b.z * 5)) * 10000));
@@ -404,7 +407,6 @@ export class WorldStreaming {
           }
         }
         // Asymmetric gabled roof with overhanging eaves and ridge beam.
-        const roofGroup = new THREE.Group();
         const roofHalf = b.w * 0.62;
         const roofRise = 1.8 + variation * 0.18;
         for (const side of [-1, 1]) {
