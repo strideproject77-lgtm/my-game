@@ -257,13 +257,13 @@ export class WorldStreaming {
     // 3. Roads with textured PBR surfaces
     const asphaltMat = new THREE.MeshStandardMaterial({
       map: makeAsphaltTexture(false, false),
-      roughness: 0.78,
-      metalness: 0.08
+      roughness: 0.72,
+      metalness: 0.12
     });
     const circuitMat = new THREE.MeshStandardMaterial({
       map: makeAsphaltTexture(true, false),
-      roughness: 0.66,
-      metalness: 0.12
+      roughness: 0.58,
+      metalness: 0.16
     });
     const gravelMat = new THREE.MeshStandardMaterial({
       map: makeAsphaltTexture(false, true),
@@ -593,8 +593,8 @@ export class WorldStreaming {
   public updateEnvironment(wetness: number, nightFactor: number): void {
     // Wet roads become glossy & reflective in rain
     for (const mat of this.roadMaterials) {
-      mat.roughness = 0.78 - wetness * 0.58;
-      mat.metalness = 0.08 + wetness * 0.34;
+      mat.roughness = 0.72 - wetness * 0.56;
+      mat.metalness = 0.12 + wetness * 0.28;
     }
 
     // Streetlamps & neon city signage brighten dynamically at night

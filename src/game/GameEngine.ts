@@ -584,7 +584,7 @@ export class GameEngine {
     this.renderer.updateLighting(lighting, this.playerPhysics.state.position);
     this.worldStreaming.updateEnvironment(this.weather.wetness, lighting.nightFactor);
     this.roadSurfaceEffects.update(this.playerPhysics.state, rawDt, this.weather.wetness);
-    this.particles.update(this.playerPhysics.state, this.save.graphics.weatherEffects ? this.weather.rainIntensity : 0, rawDt);
+    this.particles.update(this.playerPhysics.state, this.save.graphics.weatherEffects ? this.weather.rainIntensity : 0, rawDt, this.weather.wetness);
     this.cameraSystem.update(
       this.renderer.camera,
       this.playerPhysics.state,

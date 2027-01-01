@@ -3,6 +3,7 @@ import type { Vec3, VehicleState } from '../core/types.ts';
 
 interface ParticleItem {
   alive: boolean;
+  tint: number;
   x: number;
   y: number;
   z: number;
@@ -30,7 +31,7 @@ export class ParticleSystem {
   private enabled = true;
 
   constructor() {
-    const geo = new THREE.DodecahedronGeometry(0.32, 0);
+    const geo = new THREE.SphereGeometry(0.32, 10, 8);
     const mat = new THREE.MeshBasicMaterial({
       color: 0xd9dde2,
       transparent: true,
@@ -40,11 +41,12 @@ export class ParticleSystem {
     this.smokeMesh = new THREE.InstancedMesh(geo, mat, MAX_SMOKE);
     this.smokeMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     for (let i = 0; i < MAX_SMOKE; i++) {
-      this.smokeItems.push({ alive: false, x: 0, y: -999, z: 0, vx: 0, vy: 0, vz: 0, age: 0, life: 1, size: 1, grow: 1 });
+      this.smokeItems.push({ alive: false, tint: 0xffffff, x: 0, y: -999, z: 0, vx: 0, vy: 0, vz: 0, age: 0, life: 1, size: 1, grow: 1 });
       this.smokeDummy.position.set(0, -999, 0);
       this.smokeDummy.scale.set(0.01, 0.01, 0.01);
       this.smokeDummy.updateMatrix();
       this.smokeMesh.setMatrixAt(i, this.smokeDummy.matrix);
+      this.smokeMesh.setColorAt(i, new THREE.Color(p.tint));
     }
     this.group.add(this.smokeMesh);
 
@@ -74,10 +76,11 @@ export class ParticleSystem {
     this.group.visible = enabled;
   }
 
-  private spawnSmoke(pos: Vec3, vx: number, vy: number, vz: number, size: number, life: number): void {
+  private spawnSmoke(pos: Vec3, vx: number, vy: number, vz: number, size: number, life: number, tint = 0xd9dde2): void {
     const p = this.smokeItems[this.smokeCursor];
     this.smokeCursor = (this.smokeCursor + 1) % MAX_SMOKE;
     p.alive = true;
+    p.tint = tint;
     p.x = pos.x + (Math.random() - 0.5) * 0.22;
     p.y = pos.y + 0.14;
     p.z = pos.z + (Math.random() - 0.5) * 0.22;
@@ -93,22 +96,31 @@ export class ParticleSystem {
   public update(state: VehicleState, rainIntensity: number, dt: number): void {
     if (!this.enabled) return;
 
-    // Emit tire smoke, gravel dust, or water spray directly from real wheel skid telemetry
-    for (const w of state.wheels) {
-      if (!w.grounded) continue;
-      if (w.skidIntensity > 0.22 || (w.surface === 'gravel' && state.speedMs > 9)) {
-        const spawnCount = w.skidIntensity > 0.65 ? 2 : 1;
-        for (let k = 0; k < spawnCount; k++) {
-          const isDust = w.surface === 'gravel' || w.surface === 'grass';
-          this.spawnSmoke(
-            w.worldContact,
-            -state.velocity.x * 0.08,
-            isDust ? 0.9 : 1.35,
-            -state.velocity.z * 0.08,
-            0.6 + w.skidIntensity * 0.9,
-            0.55 + Math.random() * 0.75
-          );
-        }
+    // Emit effects from real wheel telemetry: rear-tire smoke only during a
+    // sustained drift, dust on loose ground, and low white spray on wet asphalt.
+    for (let i = 0; i < state.wheels.length; i++) {
+      const w = state.wheels[i];
+      if (!w.grounded || state.speedMs < 5.5) continue;
+      const looseGround = w.surface === 'gravel' || w.surface === 'grass';
+      const roadSurface = w.surface === 'asphalt' || w.surface === 'circuit' || w.surface === 'wet-asphalt';
+      const rearDriftTire = i >= 2 && state.isDrifting && roadSurface &&
+        Math.abs(state.driftAngleDeg) > 12 && w.skidIntensity > 0.34;
+      const dusting = looseGround && w.skidIntensity > 0.12;
+      const wetSpray = roadSurface && rainIntensity > 0.08 && w.skidIntensity > 0.2;
+      if (!rearDriftTire && !dusting && !wetSpray) continue;
+
+      const tint = dusting ? 0xb7a58a : wetSpray ? 0xd8e8f2 : 0xc9cdd2;
+      const count = rearDriftTire ? (w.skidIntensity > 0.68 ? 3 : 2) : 1;
+      for (let k = 0; k < count; k++) {
+        this.spawnSmoke(
+          w.worldContact,
+          -state.velocity.x * (rearDriftTire ? 0.12 : 0.08),
+          rearDriftTire ? 1.0 : wetSpray ? 0.45 : 0.82,
+          -state.velocity.z * (rearDriftTire ? 0.12 : 0.08),
+          rearDriftTire ? 0.48 + w.skidIntensity * 0.85 : 0.42 + w.skidIntensity * 0.48,
+          rearDriftTire ? 0.9 + Math.random() * 0.65 : 0.48 + Math.random() * 0.5,
+          tint
+        );
       }
     }
 
@@ -138,6 +150,7 @@ export class ParticleSystem {
       this.smokeMesh.setMatrixAt(i, this.smokeDummy.matrix);
     }
     this.smokeMesh.instanceMatrix.needsUpdate = true;
+    if (this.smokeMesh.instanceColor) this.smokeMesh.instanceColor.needsUpdate = true;
 
     // Update falling rain box centered on player
     if (rainIntensity > 0.04) {

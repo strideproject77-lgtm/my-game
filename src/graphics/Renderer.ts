@@ -111,6 +111,7 @@ export class GameRenderer {
       `
     });
     this.skyDome = new THREE.Mesh(skyGeo, skyMat);
+    this.skyDome.frustumCulled = false;
     this.scene.add(this.skyDome);
     this.loadOutdoorHDRI();
 
@@ -158,11 +159,13 @@ export class GameRenderer {
           this.hdriTexture = texture;
           this.hdriEnvironment = environment;
 
-          // One real HDRI drives visible clouds/sun and physically based vehicle reflections.
-          this.scene.background = texture;
-          this.scene.backgroundIntensity = 1.0;
+          // Keep the time-of-day procedural sky as the visible background.
+          // The fixed daytime HDRI is reflection lighting only; using it as the
+          // background made night/day lighting appear to jump between two skies.
           this.scene.environment = environment;
-          this.skyDome.visible = false;
+          this.scene.environmentIntensity = 0.72;
+          this.scene.background = null;
+          this.skyDome.visible = true;
         },
         undefined,
         () => {
@@ -206,8 +209,10 @@ export class GameRenderer {
     this.skyUniforms.topColor.value.setHex(lighting.skyTopColor);
     this.skyUniforms.bottomColor.value.setHex(lighting.skyHorizonColor);
     this.fog.color.setHex(lighting.fogColor);
-    this.scene.environmentIntensity = 0.55 - lighting.nightFactor * 0.4;
-    this.scene.backgroundIntensity = 1.0 - lighting.nightFactor * 0.72;
+    // Keep image exposure and reflection fill stable while sun/sky colors transition.
+    // The previous large environment-intensity swing made the whole scene pulse dark/light.
+    this.scene.environmentIntensity = 0.72;
+    this.renderer.toneMappingExposure = 1.08;
     this.fog.density = lighting.fogDensity;
 
     this.hemiLight.color.setHex(lighting.hemiSkyColor);
@@ -223,7 +228,7 @@ export class GameRenderer {
     );
     this.sunLight.target.position.set(focusPos.x, focusPos.y, focusPos.z);
     this.sunLight.color.setHex(lighting.sunColor);
-    this.sunLight.intensity = lighting.sunIntensity;
+    this.sunLight.intensity = THREE.MathUtils.clamp(lighting.sunIntensity, 0.32, 2.4);
   }
 
   public render(speedKmh = 0, enabled = true): void {

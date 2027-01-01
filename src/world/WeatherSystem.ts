@@ -103,9 +103,10 @@ export class WeatherSystem {
     const sunElevationRad = Math.sin(sunAngle) * 1.18;
     const sunAzimuthRad = Math.cos(sunAngle) * 1.2 + 0.55;
 
-    const daylight = clamp((sunElevationRad + 0.16) / 0.72, 0, 1);
+    const daylight = clamp((sunElevationRad + 0.2) / 0.88, 0, 1);
     const golden = clamp(1 - Math.abs(sunElevationRad - 0.14) / 0.36, 0, 1) * clamp(daylight + 0.25, 0, 1);
-    const nightFactor = 1 - daylight;
+    // A broad twilight transition avoids harsh day/night brightness jumps.
+    const nightFactor = clamp(1 - daylight, 0, 1);
     const overcastDim = this.condition === 'clear' ? 1 : this.condition === 'overcast' ? 0.66 : this.condition === 'fog' ? 0.58 : this.condition === 'rain' ? 0.44 : 0.3;
 
     const daySkyTop = 0x1d5fa7;
