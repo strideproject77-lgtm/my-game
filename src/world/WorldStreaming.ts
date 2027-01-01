@@ -237,22 +237,22 @@ export class WorldStreaming {
   private activeCheckpoints: THREE.Mesh[] = [];
 
   constructor(worldMap: WorldMap) {
-    // 1. Seamless vertex-colored Japanese terrain heightfield
+    // 1. Multi-material PBR terrain. Triangle batches are split by sampled
+    // biome so grass, alpine rock, gravel shoulders and shoreline use real maps.
     const terrainSize = WORLD_HALF_SIZE * 2;
     const segs = 256;
     const terrainGeo = new THREE.PlaneGeometry(terrainSize, terrainSize, segs, segs);
     terrainGeo.rotateX(-Math.PI * 0.5);
     const posAttr = terrainGeo.attributes.position as THREE.BufferAttribute;
+    const uv = new Float32Array(posAttr.count * 2);
     const colors = new Float32Array(posAttr.count * 3);
     const color = new THREE.Color();
+    const terrainKinds: number[] = new Array(posAttr.count).fill(0);
 
     for (let i = 0; i < posAttr.count; i++) {
       const x = posAttr.getX(i);
       const z = posAttr.getZ(i);
       const sample = worldMap.sampleHeight(x, z);
-      // Carve a broad sub-grade beneath the complete road corridor. The terrain grid
-      // is intentionally coarse for mobile, so lower nearby vertices to prevent
-      // interpolated terrain triangles from punching through the road ribbon.
       const nearest = worldMap.roadNetwork.findNearestRoad(x, z, 118);
       let terrainY = sample.height - 0.04;
       if (nearest) {
@@ -265,30 +265,62 @@ export class WorldStreaming {
         }
       }
       posAttr.setY(i, terrainY);
+      uv[i * 2] = x / 13;
+      uv[i * 2 + 1] = z / 13;
 
-      if (sample.height < WATER_LEVEL + 1.0) {
-        color.setHex(0xb39f7e); // shoreline sand
-      } else if (sample.height > 62) {
-        color.setHex(0x4c5856); // alpine mountain slate
-      } else if (sample.height > 32) {
-        color.setHex(0x365239); // cedar forest slope
-      } else {
-        color.setHex(0x426138); // lush valley grass
-      }
+      const nearRoad = nearest && Math.abs(nearest.signedLateral) < nearest.road.width * 0.5 + 13;
+      const kind = sample.height < WATER_LEVEL + 1.0 ? 2
+        : sample.height > 62 ? 1
+        : nearRoad || sample.surface === 'gravel' ? 2 : 0;
+      terrainKinds[i] = kind;
+      if (kind === 2) color.setHex(sample.height < WATER_LEVEL + 1.0 ? 0xc0a77f : 0x898477);
+      else if (kind === 1) color.setHex(0x8b9695);
+      else if (sample.height > 32) color.setHex(0x78906c);
+      else color.setHex(0x9bb27b);
       colors[i * 3] = color.r;
       colors[i * 3 + 1] = color.g;
       colors[i * 3 + 2] = color.b;
     }
 
-    terrainGeo.setAttribute('uv2', terrainGeo.getAttribute('uv').clone());
+    terrainGeo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    terrainGeo.setAttribute('uv2', new THREE.BufferAttribute(uv.slice(), 2));
     terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     terrainGeo.computeVertexNormals();
-    const terrainMat = applyPBRMaps(new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.95,
-      metalness: 0.02
-    }), 'grass', { normalScale: 0.46, aoIntensity: 0.72 });
-    const terrain = new THREE.Mesh(terrainGeo, terrainMat);
+
+    const terrainMaterials = [
+      applyPBRMaps(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0.0 }), 'grass', { normalScale: 0.72, aoIntensity: 0.82 }),
+      applyPBRMaps(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0.015 }), 'rock', { normalScale: 0.82, aoIntensity: 0.88 }),
+      applyPBRMaps(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.99, metalness: 0.0 }), 'gravel', { normalScale: 0.92, aoIntensity: 0.9 })
+    ];
+
+    const sourceIndex = terrainGeo.getIndex();
+    if (sourceIndex) {
+      const batches: number[][] = [[], [], []];
+      for (let i = 0; i < sourceIndex.count; i += 3) {
+        const a = sourceIndex.getX(i);
+        const b = sourceIndex.getX(i + 1);
+        const c = sourceIndex.getX(i + 2);
+        const cx = (posAttr.getX(a) + posAttr.getX(b) + posAttr.getX(c)) / 3;
+        const cz = (posAttr.getZ(a) + posAttr.getZ(b) + posAttr.getZ(c)) / 3;
+        const sample = worldMap.sampleHeight(cx, cz);
+        const nearest = worldMap.roadNetwork.findNearestRoad(cx, cz, 118);
+        const nearRoad = nearest && Math.abs(nearest.signedLateral) < nearest.road.width * 0.5 + 13;
+        const kind = sample.height < WATER_LEVEL + 1.0 ? 2
+          : sample.height > 62 ? 1
+          : nearRoad || sample.surface === 'gravel' ? 2 : 0;
+        batches[kind].push(a, b, c);
+      }
+      const merged: number[] = [];
+      terrainGeo.clearGroups();
+      for (let materialIndex = 0; materialIndex < batches.length; materialIndex++) {
+        const indices = batches[materialIndex];
+        const start = merged.length;
+        merged.push(...indices);
+        if (indices.length) terrainGeo.addGroup(start, indices.length, materialIndex);
+      }
+      terrainGeo.setIndex(merged);
+    }
+    const terrain = new THREE.Mesh(terrainGeo, terrainMaterials);
     terrain.receiveShadow = true;
     this.group.add(terrain);
 

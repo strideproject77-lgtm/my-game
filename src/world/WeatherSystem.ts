@@ -122,8 +122,9 @@ export class WeatherSystem {
     const skyHorizonColor = lerpHex(horizonBase, 0x626b78, this.fogFactor * 0.7);
 
     const sunColor = lerpHex(lerpHex(0x8aa8e8, 0xfff5e0, daylight), 0xff8c42, golden * 0.82);
-    const sunIntensity =
-      (daylight > 0.01 ? 2.4 * daylight * overcastDim : 0.45) + this.thunderFlash * 3.5;
+    // The direct sun must genuinely fade below the horizon. A non-zero night
+    // floor made the directional key light illuminate the whole world at midnight.
+    const sunIntensity = 2.4 * daylight * overcastDim + this.thunderFlash * 3.5;
 
     const hemiSkyColor = lerpHex(0x1f2d4c, 0xa8ccf0, daylight);
     const hemiGroundColor = lerpHex(0x121318, 0x3d4039, daylight);

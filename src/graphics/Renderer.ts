@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import type { GraphicsSettings } from '../core/types.ts';
 import type { LightingSnapshot } from '../world/WeatherSystem.ts';
 
@@ -14,8 +13,6 @@ export class GameRenderer {
 
   private skyUniforms: { topColor: { value: THREE.Color }; bottomColor: { value: THREE.Color } };
   private skyDome!: THREE.Mesh;
-  private hdriTexture: THREE.DataTexture | null = null;
-  private hdriEnvironment: THREE.Texture | null = null;
   private container: HTMLElement;
   private disposed = false;
   private motionTarget!: THREE.WebGLRenderTarget;
@@ -46,7 +43,7 @@ export class GameRenderer {
     // Studio-style reflections so paint, glass and rims read as real materials.
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.5;
+    this.scene.environmentIntensity = 0.56;
     pmrem.dispose();
 
     const w = Math.max(1, container.clientWidth);
@@ -112,7 +109,6 @@ export class GameRenderer {
     this.skyDome = new THREE.Mesh(skyGeo, skyMat);
     this.skyDome.frustumCulled = false;
     this.scene.add(this.skyDome);
-    this.loadOutdoorHDRI();
 
     this.hemiLight = new THREE.HemisphereLight(0xa8ccf0, 0x3d4039, 0.85);
     this.scene.add(this.hemiLight);
@@ -132,46 +128,6 @@ export class GameRenderer {
 
     this.applyQuality(settings);
     this.resize();
-  }
-
-  private loadOutdoorHDRI(): void {
-    new RGBELoader()
-      .setDataType(THREE.HalfFloatType)
-      .load(
-        GameRenderer.HDRI_URL,
-        (texture) => {
-          if (this.disposed) {
-            texture.dispose();
-            return;
-          }
-
-          texture.mapping = THREE.EquirectangularReflectionMapping;
-          texture.colorSpace = THREE.LinearSRGBColorSpace;
-
-          const pmrem = new THREE.PMREMGenerator(this.renderer);
-          pmrem.compileEquirectangularShader();
-          const environment = pmrem.fromEquirectangular(texture).texture;
-          pmrem.dispose();
-
-          this.hdriTexture?.dispose();
-          this.hdriEnvironment?.dispose();
-          this.hdriTexture = texture;
-          this.hdriEnvironment = environment;
-
-          // Keep the time-of-day procedural sky as the visible background.
-          // The fixed daytime HDRI is reflection lighting only; using it as the
-          // background made night/day lighting appear to jump between two skies.
-          this.scene.environment = environment;
-          this.scene.environmentIntensity = 0.72;
-          this.scene.background = null;
-          this.skyDome.visible = true;
-        },
-        undefined,
-        () => {
-          // Retain the procedural sky and studio reflections if the remote asset is unavailable.
-          this.skyDome.visible = true;
-        }
-      );
   }
 
   public applyQuality(settings: GraphicsSettings): void {
@@ -211,7 +167,7 @@ export class GameRenderer {
     this.fog.color.setHex(lighting.fogColor);
     // Keep image exposure and reflection fill stable while sun/sky colors transition.
     // The previous large environment-intensity swing made the whole scene pulse dark/light.
-    this.scene.environmentIntensity = 0.72;
+    this.scene.environmentIntensity = 0.56;
     this.renderer.toneMappingExposure = 1.08;
     this.fog.density = lighting.fogDensity;
 
@@ -228,7 +184,7 @@ export class GameRenderer {
     );
     this.sunLight.target.position.set(focusPos.x, focusPos.y, focusPos.z);
     this.sunLight.color.setHex(lighting.sunColor);
-    this.sunLight.intensity = THREE.MathUtils.clamp(lighting.sunIntensity, 0.32, 2.4);
+    this.sunLight.intensity = THREE.MathUtils.clamp(lighting.sunIntensity, 0.01, 2.4);
   }
 
   public render(speedKmh = 0, enabled = true): void {
@@ -249,8 +205,6 @@ export class GameRenderer {
   public dispose(): void {
     this.disposed = true;
     this.scene.background = null;
-    this.hdriTexture?.dispose();
-    this.hdriEnvironment?.dispose();
     this.motionTarget.dispose();
     this.motionMaterial.dispose();
     this.renderer.dispose();

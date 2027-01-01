@@ -701,6 +701,22 @@ export class VehiclePhysics {
       netForce = v3Add(netForce, v3Scale(fwdWorld, mass * 3.2 * throttle * Math.min(1, Math.abs(slide) * 2)));
     }
 
+    // Road-car stability envelope: suppress accidental snap-oversteer without
+    // interfering with intentional handbrake drifts or low-speed manoeuvring.
+    // The correction only activates beyond the normal 8-degree tyre slip window.
+    if (input.player && !this.drifting && input.handbrake < 0.1 && Math.abs(forwardSpeed) > 7) {
+      const slipAngle = Math.atan2(lateralSpeed, Math.max(1.2, Math.abs(forwardSpeed)));
+      const excessSlip = Math.sign(slipAngle) * Math.max(0, Math.abs(slipAngle) - 8 * DEG2RAD);
+      if (Math.abs(excessSlip) > 0) {
+        const lateralCorrection = clamp(-excessSlip * 2.8 * Math.abs(forwardSpeed), -GRAVITY * 0.62, GRAVITY * 0.62);
+        netForce = v3Add(netForce, v3Scale(rightWorld, mass * lateralCorrection));
+        const desiredYawRate = (forwardSpeed * Math.tan((steerAngleL + steerAngleR) * 0.5)) / spec.base.dimensions.wheelbase;
+        const yawCorrection = clamp((desiredYawRate - s.angularVelocity.y) * 0.32, -1.8, 1.8);
+        netTorque.y += yawCorrection * this.inertiaDiag.y;
+        escActive = true;
+      }
+    }
+
     // Low-speed parking brake hold prevents micro-creep on hills
     if (speedMs < 0.35 && this.smoothThrottle < 0.04 && (this.smoothBrake > 0.25 || input.handbrake > 0.2)) {
       s.velocity.x *= 0.6;
