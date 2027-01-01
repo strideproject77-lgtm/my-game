@@ -58,16 +58,25 @@ export function computeWheelSuspension(params: {
   const rawCompressionDist = restLength - safeLen;
   const compression = clamp(rawCompressionDist / Math.max(0.05, restLength), 0, 1);
 
-  // Progressive bump stop near full compression prevents chassis bottoming glitch
-  const bumpStop = compression > 0.82 ? Math.pow((compression - 0.82) / 0.18, 2) * springRate * restLength * 1.9 : 0;
-  const springForceN = rawCompressionDist * springRate + bumpStop;
+  // Rising-rate spring: the final third of travel progressively firms up before the bump stop.
+  const springProgression = 1 + 0.72 * compression * compression + 0.34 * Math.pow(compression, 4);
+  const progressiveSpringN = rawCompressionDist * springRate * springProgression;
 
-  // Velocity positive when compressing (length shrinking)
-  const compressionVel = clamp((prevLength - safeLen) / Math.max(0.001, dt), -4.8, 4.8);
+  // Hydraulic bump stop engages progressively near full compression, not as a hard collision.
+  const bumpEngagement = clamp((compression - 0.76) / 0.24, 0, 1);
+  const bumpStop = Math.pow(bumpEngagement, 2.4) * springRate * restLength * 2.25;
+  const springForceN = progressiveSpringN + bumpStop;
+
+  // Digressive damper curve: strong low-speed body control, softened high-speed impacts.
+  // Positive velocity means compression; negative velocity means rebound.
+  const compressionVel = clamp((prevLength - safeLen) / Math.max(0.001, dt), -5.5, 5.5);
   const damperCoeff = compressionVel >= 0 ? damperBump : damperRebound;
-  // Limit impulses from isolated terrain samples while retaining progressive spring support.
-  const rawDamperForceN = compressionVel * damperCoeff;
-  const damperForceN = clamp(rawDamperForceN, -springForceN * 0.62, springForceN * 1.45 + 2200);
+  const absVelocity = Math.abs(compressionVel);
+  const digressiveVelocity = Math.sign(compressionVel) *
+    (absVelocity / (1 + absVelocity / 2.15));
+  const rawDamperForceN = digressiveVelocity * damperCoeff;
+  // Keep wheel contact stable over sharp road seams while preventing solver impulses.
+  const damperForceN = clamp(rawDamperForceN, -springForceN * 0.68, springForceN * 1.35 + 1800);
 
   const normalForceN = Math.max(0, springForceN + damperForceN + antiRollForceN);
 
