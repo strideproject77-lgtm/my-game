@@ -61,6 +61,42 @@ function makeAsphaltTexture(isCircuit: boolean, isGravel: boolean): THREE.Canvas
     }
   }
 
+
+    // Fine, deterministic asphalt fatigue: hairline cracks and tiny repaired seams
+    // are baked into the shared road texture, avoiding extra draw calls on mobile.
+    if (!isGravel) {
+      let seed = isCircuit ? 0x51f15e : 0x2a5a17;
+      const random = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+      for (let c = 0; c < 54; c++) {
+        let x = 28 + random() * 456;
+        let y = random() * 512;
+        let angle = (random() - 0.5) * 0.8;
+        const steps = 3 + Math.floor(random() * 7);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        for (let p = 0; p < steps; p++) {
+          angle += (random() - 0.5) * 0.9;
+          x = THREE.MathUtils.clamp(x + Math.cos(angle) * (5 + random() * 17), 3, 509);
+          y = (y + Math.sin(angle) * (5 + random() * 17) + 512) % 512;
+          ctx.lineTo(x, y);
+          if (p > 1 && random() > 0.58) {
+            ctx.moveTo(x, y);
+            ctx.lineTo(x + (random() - 0.5) * 12, y + (random() - 0.5) * 16);
+            ctx.moveTo(x, y);
+          }
+        }
+        ctx.strokeStyle = 'rgba(5,7,10,0.34)';
+        ctx.lineWidth = 0.8 + random() * 0.7;
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(112,116,120,0.12)';
+        ctx.lineWidth = 0.45;
+        ctx.stroke();
+      }
+    }
+
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;

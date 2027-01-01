@@ -20,6 +20,7 @@ import type {
 import { CameraSystem } from '../graphics/CameraSystem.ts';
 import { ParticleSystem } from '../graphics/Particles.ts';
 import { GameRenderer } from '../graphics/Renderer.ts';
+import { RoadSurfaceEffects } from '../graphics/RoadSurfaceEffects.ts';
 import { InputManager } from '../input/InputManager.ts';
 import { MultiplayerClient } from '../network/MultiplayerClient.ts';
 import { VehiclePhysics } from '../physics/VehiclePhysics.ts';
@@ -65,6 +66,7 @@ export class GameEngine {
   public readonly renderer: GameRenderer;
   public readonly cameraSystem: CameraSystem;
   public readonly particles: ParticleSystem;
+  public readonly roadSurfaceEffects: RoadSurfaceEffects;
   public readonly audio: AudioEngine;
   public readonly input: InputManager;
   public readonly races: RaceDefinition[];
@@ -113,6 +115,7 @@ export class GameEngine {
     this.traffic = new TrafficAI(this.roadNetwork, this.save.graphics.dynamicTraffic ? 24 : 0);
     this.cameraSystem = new CameraSystem();
     this.particles = new ParticleSystem();
+    this.roadSurfaceEffects = new RoadSurfaceEffects();
     this.particles.setEnabled(this.save.graphics.particles);
     this.audio = new AudioEngine();
     this.input = new InputManager(this.save.controls);
@@ -123,6 +126,7 @@ export class GameEngine {
     this.renderer.scene.add(this.aiGroup);
     this.renderer.scene.add(this.remoteGroup);
     this.renderer.scene.add(this.particles.group);
+    this.renderer.scene.add(this.roadSurfaceEffects.group);
 
     this.loadActiveVehicle(true);
 
@@ -579,6 +583,7 @@ export class GameEngine {
     // Update environment lighting, wet road reflectivity, particles, camera & audio
     this.renderer.updateLighting(lighting, this.playerPhysics.state.position);
     this.worldStreaming.updateEnvironment(this.weather.wetness, lighting.nightFactor);
+    this.roadSurfaceEffects.update(this.playerPhysics.state, rawDt, this.weather.wetness);
     this.particles.update(this.playerPhysics.state, this.save.graphics.weatherEffects ? this.weather.rainIntensity : 0, rawDt);
     this.cameraSystem.update(
       this.renderer.camera,
@@ -664,6 +669,7 @@ export class GameEngine {
     this.saveNow();
     this.multiplayer.disconnect();
     this.audio.dispose();
+    this.roadSurfaceEffects.dispose();
     this.input.dispose();
     this.renderer.dispose();
   }
