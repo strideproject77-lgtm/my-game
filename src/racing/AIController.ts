@@ -61,7 +61,7 @@ export class AIController {
     const fwdX = 2 * (state.quaternion.x * state.quaternion.z + state.quaternion.w * state.quaternion.y);
     const fwdZ = 1 - 2 * (state.quaternion.x * state.quaternion.x + state.quaternion.y * state.quaternion.y);
     const carHeading = Math.atan2(fwdX, fwdZ);
-    // In right-handed +Z forward: turning RIGHT decreases yaw (positive steerInput)
+    // The chase camera faces +Z: screen-right is world -X and therefore negative yaw.
     const err = normalizeAngle(desiredHeading - carHeading);
     const steer = Math.max(-1, Math.min(1, -err * 2.1));
 

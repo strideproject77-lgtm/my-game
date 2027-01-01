@@ -10,7 +10,7 @@ export interface WheelSuspensionForce {
 
 /**
  * Compute Ackermann steering angles for left and right front wheels.
- * steerInput > 0 turns RIGHT (negative yaw in right-handed +Z forward frame, handled by caller sign).
+ * Positive input turns toward screen-right; with the chase camera facing +Z, this is negative world yaw.
  */
 export function computeAckermannAngles(
   steerInput: number,
@@ -20,7 +20,7 @@ export function computeAckermannAngles(
   frontTrack: number
 ): [number, number] {
   const maxRad = maxSteerAngleDeg * DEG2RAD;
-  const baseAngle = clamp(steerInput, -1, 1) * maxRad;
+  const baseAngle = -clamp(steerInput, -1, 1) * maxRad;
   if (Math.abs(baseAngle) < 1e-4) return [0, 0];
 
   const turnRadius = wheelbase / Math.tan(Math.abs(baseAngle));
@@ -33,7 +33,7 @@ export function computeAckermannAngles(
   const blendedInner = absBase + (innerAngle - absBase) * ackermann;
   const blendedOuter = absBase + (outerAngle - absBase) * ackermann;
 
-  // steerInput > 0 => turning RIGHT => right wheel is inner wheel
+  // Positive steerInput turns toward screen-right (-X), making the negative-X front wheel the inner wheel.
   if (sign > 0) {
     return [blendedOuter * sign, blendedInner * sign];
   }

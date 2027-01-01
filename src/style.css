@@ -602,3 +602,15 @@ html, body, #app {
   .touch-btn.gas { width:58px; height:58px; }
   .touch-right { gap:5px; }
 }
+
+
+/* Mobile browser hardening: game input stays in the game, not browser gestures. */
+html, body, #app { overscroll-behavior: none; touch-action: manipulation; }
+#viewport, #viewport canvas, .touch-controls, .touch-btn, .hud-btn, #hud-minimap {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.hud-root, .hud-root * { -webkit-touch-callout: none; }

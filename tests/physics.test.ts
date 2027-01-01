@@ -105,7 +105,9 @@ describe('Suspension geometry', () => {
   it('computes larger inner angle via Ackermann geometry', () => {
     const [left, right] = computeAckermannAngles(1, 35, 0.8, 2.7, 1.6);
     expect(right).toBeGreaterThan(left);
-    expect(left).toBeGreaterThan(0);
+    expect(left).toBeLessThan(0);
+    expect(right).toBeLessThan(0);
+    expect(Math.abs(left)).toBeGreaterThan(Math.abs(right));
   });
 
   it('increases normal force under compression and damping', () => {
@@ -140,7 +142,7 @@ describe('VehiclePhysics 6-DOF integration', () => {
     for (let i = 0; i < 120; i++) {
       phys.step({ ...neutralInput, throttle: 0.8, steer: 0.7 }, defaultAssists, flatWorld, 1 / 120);
     }
-    expect(phys.state.position.x).not.toBe(xBefore);
+    expect(phys.state.position.x).toBeLessThan(xBefore); // Screen-right is world -X from the chase camera.
 
     // Brake hard for 2.6s and verify realistic ABS stopping deceleration
     const speedBeforeBrake = phys.state.speedKmh;

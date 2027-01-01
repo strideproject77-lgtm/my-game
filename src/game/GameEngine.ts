@@ -29,7 +29,7 @@ import { buildRaceCatalog } from '../racing/RaceCatalog.ts';
 import { RaceManager } from '../racing/RaceManager.ts';
 import { computeVehicleSpec } from '../vehicles/TuningSystem.ts';
 import { createStockTuning, getVehicleSpecById, VEHICLE_CATALOG } from '../vehicles/VehicleCatalog.ts';
-import { buildVehicleRig, syncVehicleRig, VehicleRig } from '../vehicles/VehicleMeshBuilder.ts';
+import { buildVehicleRig, loadPremiumVehicleAsset, syncVehicleRig, VehicleRig } from '../vehicles/VehicleMeshBuilder.ts';
 import { RoadNetwork } from '../world/RoadNetwork.ts';
 import { TrafficAI } from '../world/TrafficAI.ts';
 import { WeatherSystem } from '../world/WeatherSystem.ts';
@@ -205,6 +205,10 @@ export class GameEngine {
     }
     this.playerRig = buildVehicleRig(base, this.activeOwned.visual, true);
     this.renderer.scene.add(this.playerRig.root);
+    const premiumRig = this.playerRig;
+    void loadPremiumVehicleAsset(premiumRig, base, this.activeOwned.visual, this.playerPhysics.state).then((loaded) => {
+      if (loaded && this.playerRig === premiumRig) syncVehicleRig(premiumRig, this.playerPhysics.state, base, this.weather.getLighting().nightFactor);
+    });
     syncVehicleRig(this.playerRig, this.playerPhysics.state, base, this.weather.getLighting().nightFactor);
   }
 
@@ -227,6 +231,10 @@ export class GameEngine {
     this.renderer.scene.remove(this.playerRig.root);
     this.playerRig = buildVehicleRig(base, this.activeOwned.visual, true);
     this.renderer.scene.add(this.playerRig.root);
+    const premiumRig = this.playerRig;
+    void loadPremiumVehicleAsset(premiumRig, base, this.activeOwned.visual, this.playerPhysics.state).then((loaded) => {
+      if (loaded && this.playerRig === premiumRig) syncVehicleRig(premiumRig, this.playerPhysics.state, base, this.weather.getLighting().nightFactor);
+    });
     this.saveNow();
     this.notify(`Switched to ${base.name} (PI ${this.activeSpec.ratingPI})`);
   }
@@ -259,6 +267,10 @@ export class GameEngine {
     this.renderer.scene.remove(this.playerRig.root);
     this.playerRig = buildVehicleRig(base, this.activeOwned.visual, true);
     this.renderer.scene.add(this.playerRig.root);
+    const premiumRig = this.playerRig;
+    void loadPremiumVehicleAsset(premiumRig, base, this.activeOwned.visual, this.playerPhysics.state).then((loaded) => {
+      if (loaded && this.playerRig === premiumRig) syncVehicleRig(premiumRig, this.playerPhysics.state, base, this.weather.getLighting().nightFactor);
+    });
     this.saveNow();
   }
 

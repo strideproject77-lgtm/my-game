@@ -3,6 +3,22 @@ import { GameEngine } from './game/GameEngine.ts';
 import { HUD } from './ui/HUD.ts';
 import { ModalManager } from './ui/Modals.ts';
 
+function installMobileBrowserGuards(): void {
+  const preventGesture = (event: Event) => event.preventDefault();
+  document.addEventListener('dblclick', preventGesture, { passive: false });
+  document.addEventListener('gesturestart', preventGesture, { passive: false } as AddEventListenerOptions);
+  document.addEventListener('gesturechange', preventGesture, { passive: false } as AddEventListenerOptions);
+  document.addEventListener('gestureend', preventGesture, { passive: false } as AddEventListenerOptions);
+  document.addEventListener('selectstart', (event) => {
+    const target = event.target as HTMLElement | null;
+    if (!target?.closest('input, textarea, [contenteditable="true"]')) event.preventDefault();
+  }, true);
+  document.addEventListener('contextmenu', (event) => {
+    const target = event.target as HTMLElement | null;
+    if (!target?.closest('input, textarea, [contenteditable="true"]')) event.preventDefault();
+  }, true);
+}
+
 function bootstrap(): void {
   const viewport = document.getElementById('viewport');
   const uiRoot = document.getElementById('ui-root');

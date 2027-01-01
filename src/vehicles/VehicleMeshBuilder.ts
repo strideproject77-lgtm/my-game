@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DEG2RAD } from '../core/math.ts';
 import type { VehicleSpec, VehicleState, VehicleVisualConfig } from '../core/types.ts';
 
@@ -12,7 +13,10 @@ export interface VehicleRig {
   headLightMat: THREE.MeshStandardMaterial;
   headLightLeft?: THREE.SpotLight;
   headLightRight?: THREE.SpotLight;
-  steeringWheelMesh: THREE.Mesh;
+  steeringWheelMesh: THREE.Object3D;
+  premiumWheelPivots?: THREE.Group[];
+  premiumWheelSpinners?: THREE.Group[];
+  premiumBrakeMaterials?: THREE.MeshStandardMaterial[];
   underglowLight?: THREE.PointLight;
 }
 
@@ -115,6 +119,146 @@ function buildWheelMesh(
   pivot.add(caliper);
 
   return { pivot, spinner };
+}
+
+
+let premiumCarTemplate: Promise<THREE.Group> | null = null;
+const PREMIUM_CAR_URL = 'https://raw.githubusercontent.com/JaronKBragg7337/spectral-gt-rs/main/spectral_gt_rs_game_ready.glb';
+const PREMIUM_WHEEL_LABELS = ['Front_Left', 'Front_Right', 'Rear_Left', 'Rear_Right'] as const;
+
+/** CC0 game-ready Spectral GT RS asset: detailed PBR exterior, cockpit and four independent wheel assemblies. */
+export async function loadPremiumVehicleAsset(
+  rig: VehicleRig,
+  spec: VehicleSpec,
+  visual: VehicleVisualConfig,
+  state: VehicleState
+): Promise<boolean> {
+  if (!['coupe', 'supercar', 'hypercar'].includes(spec.bodyStyle)) return false;
+  try {
+    if (!premiumCarTemplate) {
+      premiumCarTemplate = new GLTFLoader().loadAsync(PREMIUM_CAR_URL).then((gltf) => gltf.scene).catch((error) => {
+        premiumCarTemplate = null;
+        throw error;
+      });
+    }
+    const template = await premiumCarTemplate;
+    if (!rig.root.parent) return false;
+
+    const assetRoot = template.clone(true);
+    const axis = new THREE.Matrix4().makeBasis(
+      new THREE.Vector3(0, 0, 1),
+      new THREE.Vector3(1, 0, 0),
+      new THREE.Vector3(0, 1, 0)
+    );
+    assetRoot.quaternion.setFromRotationMatrix(axis);
+    assetRoot.updateMatrixWorld(true);
+
+    const bounds = new THREE.Box3().setFromObject(assetRoot);
+    const size = bounds.getSize(new THREE.Vector3());
+    const center = bounds.getCenter(new THREE.Vector3());
+    const scale = Math.min(spec.dimensions.length / size.z, spec.dimensions.width / size.x, spec.dimensions.height / size.y);
+    assetRoot.scale.setScalar(scale);
+    assetRoot.position.set(-center.x * scale, -center.y * scale, -center.z * scale);
+
+    const carQuaternion = new THREE.Quaternion(state.quaternion.x, state.quaternion.y, state.quaternion.z, state.quaternion.w);
+    rig.bodyGroup.position.set(state.position.x, state.position.y, state.position.z);
+    rig.bodyGroup.quaternion.copy(carQuaternion);
+    const fallbackChildren = [...rig.bodyGroup.children];
+    rig.bodyGroup.updateMatrixWorld(true);
+    rig.bodyGroup.add(assetRoot);
+    assetRoot.updateMatrixWorld(true);
+
+    const wheelMeshes = PREMIUM_WHEEL_LABELS.map((label) => {
+      const parts: THREE.Mesh[] = [];
+      assetRoot.traverse((node) => {
+        if ((node as THREE.Mesh).isMesh && node.name.startsWith(`${label}_`)) parts.push(node as THREE.Mesh);
+      });
+      return parts;
+    });
+    if (wheelMeshes.some((parts) => parts.length === 0)) {
+      rig.bodyGroup.remove(assetRoot);
+      console.warn('[Kaze] Premium vehicle asset wheel hierarchy incomplete; procedural vehicle retained.');
+      return false;
+    }
+
+    const inverseCar = carQuaternion.clone().invert();
+    const targetWheelLocals = state.wheels.map((wheel) => new THREE.Vector3(
+      wheel.worldWheelPos.x - state.position.x,
+      wheel.worldWheelPos.y - state.position.y,
+      wheel.worldWheelPos.z - state.position.z
+    ).applyQuaternion(inverseCar));
+    const assetWheelLocals = wheelMeshes.map((parts) => {
+      const box = new THREE.Box3();
+      for (const part of parts) box.expandByObject(part);
+      return rig.bodyGroup.worldToLocal(box.getCenter(new THREE.Vector3()));
+    });
+    const offset = new THREE.Vector3();
+    for (let i = 0; i < 4; i++) offset.add(targetWheelLocals[i].clone().sub(assetWheelLocals[i]));
+    offset.multiplyScalar(0.25);
+    assetRoot.position.add(offset);
+    rig.bodyGroup.updateMatrixWorld(true);
+
+    const pivots: THREE.Group[] = [];
+    const spinners: THREE.Group[] = [];
+    for (let i = 0; i < 4; i++) {
+      const box = new THREE.Box3();
+      for (const part of wheelMeshes[i]) box.expandByObject(part);
+      const centerWorld = box.getCenter(new THREE.Vector3());
+      const pivot = new THREE.Group();
+      pivot.position.copy(rig.bodyGroup.worldToLocal(centerWorld.clone()));
+      const spinner = new THREE.Group();
+      pivot.add(spinner);
+      rig.bodyGroup.add(pivot);
+      rig.bodyGroup.updateMatrixWorld(true);
+      for (const part of wheelMeshes[i]) {
+        part.castShadow = true;
+        part.receiveShadow = true;
+        spinner.attach(part);
+      }
+      pivots.push(pivot);
+      spinners.push(spinner);
+    }
+
+    const brakeMaterials: THREE.MeshStandardMaterial[] = [];
+    assetRoot.traverse((node) => {
+      const carMesh = node as THREE.Mesh;
+      if (!carMesh.isMesh) return;
+      carMesh.castShadow = true;
+      carMesh.receiveShadow = true;
+      const sourceMaterials = Array.isArray(carMesh.material) ? carMesh.material : [carMesh.material];
+      const clonedMaterials = sourceMaterials.map((source) => {
+        const material = source.clone();
+        const materialName = material.name.toLowerCase();
+        if (materialName.includes('spectral blue') || materialName.includes('clearcoat paint')) {
+          if ('color' in material) (material as THREE.MeshStandardMaterial).color.set(visual.paintColor);
+        }
+        if ((node.name.toLowerCase().includes('tail') || node.name.toLowerCase().includes('brake_light')) && 'emissive' in material) {
+          brakeMaterials.push(material as THREE.MeshStandardMaterial);
+        }
+        return material;
+      });
+      carMesh.material = Array.isArray(carMesh.material) ? clonedMaterials : clonedMaterials[0];
+    });
+
+    // Hide the procedural box-built body, but preserve the dynamic spotlights.
+    for (const child of fallbackChildren) child.visible = false;
+    for (const light of [rig.headLightLeft, rig.headLightRight]) {
+      if (light) { light.visible = true; light.target.visible = true; }
+    }
+    if (rig.underglowLight) rig.underglowLight.visible = true;
+    for (const wheel of rig.wheels) rig.root.remove(wheel);
+    rig.premiumWheelPivots = pivots;
+    rig.premiumWheelSpinners = spinners;
+    rig.premiumBrakeMaterials = brakeMaterials;
+    const steeringControl = assetRoot.getObjectByName('STEERING_INPUT_CTRL');
+    if (steeringControl) rig.steeringWheelMesh = steeringControl;
+    rig.bodyGroup.updateMatrixWorld(true);
+    console.info('[Kaze] Premium CC0 sports-car GLB loaded; four wheel assemblies are physics-driven.');
+    return true;
+  } catch (error) {
+    console.warn('[Kaze] Premium vehicle asset load failed; procedural fallback remains active.', error);
+    return false;
+  }
 }
 
 export function buildVehicleRig(
@@ -500,9 +644,24 @@ export function syncVehicleRig(
   rig.bodyGroup.position.set(state.position.x, state.position.y, state.position.z);
   rig.bodyGroup.quaternion.set(state.quaternion.x, state.quaternion.y, state.quaternion.z, state.quaternion.w);
 
-  // Sync each wheel in world space using exact suspension telemetry + camber + steering + spin
+  // Sync imported GLB wheel assemblies or the procedural fallback from identical physics telemetry.
   const qCar = new THREE.Quaternion(state.quaternion.x, state.quaternion.y, state.quaternion.z, state.quaternion.w);
-  for (let i = 0; i < 4; i++) {
+  if (rig.premiumWheelPivots && rig.premiumWheelSpinners) {
+    const inverseCar = qCar.clone().invert();
+    for (let i = 0; i < 4; i++) {
+      const wheel = state.wheels[i];
+      const local = new THREE.Vector3(wheel.worldWheelPos.x - state.position.x, wheel.worldWheelPos.y - state.position.y, wheel.worldWheelPos.z - state.position.z).applyQuaternion(inverseCar);
+      const pivot = rig.premiumWheelPivots[i];
+      pivot.position.copy(local);
+      const isLeft = i % 2 === 0;
+      const isFront = i < 2;
+      const camber = (isFront ? spec.suspension.camberFrontDeg : spec.suspension.camberRearDeg) * DEG2RAD;
+      const steer = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), wheel.steerAngle);
+      const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), isLeft ? -camber : camber);
+      pivot.quaternion.copy(steer).multiply(tilt);
+      rig.premiumWheelSpinners[i].rotation.x = isLeft ? -wheel.spinAngle : wheel.spinAngle;
+    }
+  } else for (let i = 0; i < 4; i++) {
     const wt = state.wheels[i];
     const isFront = i < 2;
     const isLeft = i % 2 === 0;
@@ -533,5 +692,6 @@ export function syncVehicleRig(
   }
 
   rig.brakeLightsMat.emissiveIntensity = state.brakeLightsOn ? 3.8 : state.lightsOn ? 0.9 : 0.08;
+  for (const material of rig.premiumBrakeMaterials ?? []) material.emissiveIntensity = state.brakeLightsOn ? 3.8 : state.lightsOn ? 0.9 : 0.08;
   rig.reverseLightsMat.emissiveIntensity = state.reverseLightsOn ? 3.0 : 0.0;
 }
