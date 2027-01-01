@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import type { GraphicsSettings } from '../core/types.ts';
 import type { LightingSnapshot } from '../world/WeatherSystem.ts';
 
@@ -12,7 +13,14 @@ export class GameRenderer {
   public readonly fog: THREE.FogExp2;
 
   private skyUniforms: { topColor: { value: THREE.Color }; bottomColor: { value: THREE.Color } };
+  private skyDome!: THREE.Mesh;
+  private hdriTexture: THREE.DataTexture | null = null;
+  private hdriEnvironment: THREE.Texture | null = null;
   private container: HTMLElement;
+  private disposed = false;
+
+  // CC0 Poly Haven 1K outdoor sky: lightweight enough for mobile while retaining HDR highlights.
+  private static readonly HDRI_URL = 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloofendal_48d_partly_cloudy_puresky_1k.hdr';
 
   constructor(container: HTMLElement, settings: GraphicsSettings) {
     this.container = container;
@@ -69,8 +77,9 @@ export class GameRenderer {
         }
       `
     });
-    const skyDome = new THREE.Mesh(skyGeo, skyMat);
-    this.scene.add(skyDome);
+    this.skyDome = new THREE.Mesh(skyGeo, skyMat);
+    this.scene.add(this.skyDome);
+    this.loadOutdoorHDRI();
 
     this.hemiLight = new THREE.HemisphereLight(0xa8ccf0, 0x3d4039, 0.85);
     this.scene.add(this.hemiLight);
@@ -90,6 +99,44 @@ export class GameRenderer {
 
     this.applyQuality(settings);
     this.resize();
+  }
+
+  private loadOutdoorHDRI(): void {
+    new RGBELoader()
+      .setDataType(THREE.HalfFloatType)
+      .load(
+        GameRenderer.HDRI_URL,
+        (texture) => {
+          if (this.disposed) {
+            texture.dispose();
+            return;
+          }
+
+          texture.mapping = THREE.EquirectangularReflectionMapping;
+          texture.colorSpace = THREE.LinearSRGBColorSpace;
+
+          const pmrem = new THREE.PMREMGenerator(this.renderer);
+          pmrem.compileEquirectangularShader();
+          const environment = pmrem.fromEquirectangular(texture).texture;
+          pmrem.dispose();
+
+          this.hdriTexture?.dispose();
+          this.hdriEnvironment?.dispose();
+          this.hdriTexture = texture;
+          this.hdriEnvironment = environment;
+
+          // One real HDRI drives visible clouds/sun and physically based vehicle reflections.
+          this.scene.background = texture;
+          this.scene.backgroundIntensity = 1.0;
+          this.scene.environment = environment;
+          this.skyDome.visible = false;
+        },
+        undefined,
+        () => {
+          // Retain the procedural sky and studio reflections if the remote asset is unavailable.
+          this.skyDome.visible = true;
+        }
+      );
   }
 
   public applyQuality(settings: GraphicsSettings): void {
@@ -126,6 +173,7 @@ export class GameRenderer {
     this.skyUniforms.bottomColor.value.setHex(lighting.skyHorizonColor);
     this.fog.color.setHex(lighting.fogColor);
     this.scene.environmentIntensity = 0.55 - lighting.nightFactor * 0.4;
+    this.scene.backgroundIntensity = 1.0 - lighting.nightFactor * 0.72;
     this.fog.density = lighting.fogDensity;
 
     this.hemiLight.color.setHex(lighting.hemiSkyColor);
@@ -149,6 +197,10 @@ export class GameRenderer {
   }
 
   public dispose(): void {
+    this.disposed = true;
+    this.scene.background = null;
+    this.hdriTexture?.dispose();
+    this.hdriEnvironment?.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
