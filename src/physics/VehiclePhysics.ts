@@ -687,21 +687,34 @@ export class VehiclePhysics {
     s.position = v3Add(s.position, v3Scale(s.velocity, clampedDt));
     s.quaternion = quatIntegrateWorld(s.quaternion, s.angularVelocity, clampedDt);
 
-    // Ground underbody safety floor & upright self-stabilization if severely rolled
+    // Four-corner suspension support: prevent the chassis from sinking through the
+    // road while keeping the wheels free to follow slopes and uneven terrain.
+    // Re-sample after integration so this constraint uses the actual rendered pose.
+    const supportHeights: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      const radius = this.getWheelRadius(i);
+      const rest = i < 2 ? restF : restR;
+      const anchorOffset = quatRotateVec(s.quaternion, this.wheelLocalAnchors[i]);
+      const ground = world.sampleGround(s.position.x + anchorOffset.x, s.position.z + anchorOffset.z);
+      supportHeights.push(
+        ground.height - anchorOffset.y + radius + rest * 0.48
+      );
+    }
+    supportHeights.sort((a, b) => b - a);
+    // Two-wheel support avoids a single roadside bump lifting the whole vehicle.
+    const suspensionFloor = supportHeights[1];
+    if (s.position.y < suspensionFloor) {
+      const penetration = suspensionFloor - s.position.y;
+      s.position.y += Math.min(penetration, 0.16);
+      if (s.velocity.y < 0) s.velocity.y = Math.max(0, s.velocity.y * 0.12);
+    }
+
+    // Retain a conservative underbody floor for severe rollovers and recovery states.
     const centerGround = world.sampleGround(s.position.x, s.position.z);
-    const minCenterY = centerGround.height + spec.base.dimensions.cgHeight * 0.68;
+    const minCenterY = centerGround.height + spec.base.dimensions.cgHeight * 0.48;
     if (s.position.y < minCenterY) {
       s.position.y = minCenterY;
-      if (s.velocity.y < 0) {
-        if (s.velocity.y < -4.5) {
-          this.audioEvents.collisionIntensity = Math.max(
-            this.audioEvents.collisionIntensity,
-            clamp(-s.velocity.y / 18, 0, 1)
-          );
-        }
-        // The underbody safety floor is a positional guard, not a trampoline.
-        s.velocity.y = 0;
-      }
+      if (s.velocity.y < 0) s.velocity.y = 0;
     }
 
     // World guardrail & building AABB collisions

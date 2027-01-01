@@ -16,6 +16,7 @@ export interface VehicleRig {
   headLightRight?: THREE.SpotLight;
   steeringWheelMesh: THREE.Object3D;
   underglowLight?: THREE.PointLight;
+  contactShadow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
 }
 
 function getPaintMaterialParams(finish: VehicleVisualConfig['paintFinish']): { metalness: number; roughness: number; clearcoat: number; clearcoatRoughness: number } {
@@ -560,6 +561,37 @@ export function buildVehicleRig(
     wheelMeshes.push(spinner);
   }
 
+  // Soft real-time contact shadow blob supplements directional shadow maps at tire level.
+  // A radial alpha texture keeps this inexpensive on mobile GPUs and avoids a hard decal edge.
+  const shadowCanvas = document.createElement('canvas');
+  shadowCanvas.width = 128;
+  shadowCanvas.height = 128;
+  const shadowContext = shadowCanvas.getContext('2d')!;
+  const gradient = shadowContext.createRadialGradient(64, 64, 9, 64, 64, 62);
+  gradient.addColorStop(0, 'rgba(0,0,0,0.52)');
+  gradient.addColorStop(0.42, 'rgba(0,0,0,0.32)');
+  gradient.addColorStop(0.76, 'rgba(0,0,0,0.10)');
+  gradient.addColorStop(1, 'rgba(0,0,0,0)');
+  shadowContext.fillStyle = gradient;
+  shadowContext.fillRect(0, 0, 128, 128);
+  const shadowTexture = new THREE.CanvasTexture(shadowCanvas);
+  const contactShadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, 1),
+    new THREE.MeshBasicMaterial({
+      map: shadowTexture,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      toneMapped: false
+    })
+  );
+  contactShadow.rotation.x = -Math.PI * 0.5;
+  contactShadow.renderOrder = 1;
+  contactShadow.frustumCulled = false;
+  root.add(contactShadow);
+
   return {
     root,
     bodyGroup,
@@ -571,7 +603,8 @@ export function buildVehicleRig(
     headLightLeft,
     headLightRight,
     steeringWheelMesh,
-    underglowLight
+    underglowLight,
+    contactShadow
   };
 }
 
@@ -604,6 +637,29 @@ export function syncVehicleRig(
     pivot.quaternion.copy(qCar).multiply(qSteer).multiply(qCamber);
     spinner.rotation.x = isLeft ? -wt.spinAngle : wt.spinAngle;
   }
+
+  // Keep the soft contact shadow pinned to the actual tire contact plane.
+  let groundedCount = 0;
+  let shadowX = 0;
+  let shadowY = 0;
+  let shadowZ = 0;
+  for (const wheel of state.wheels) {
+    if (!wheel.grounded) continue;
+    groundedCount++;
+    shadowX += wheel.worldContact.x;
+    shadowY += wheel.worldContact.y;
+    shadowZ += wheel.worldContact.z;
+  }
+  if (groundedCount > 0) {
+    const inv = 1 / groundedCount;
+    rig.contactShadow.position.set(shadowX * inv, shadowY * inv + 0.028, shadowZ * inv);
+    rig.contactShadow.rotation.z = -Math.atan2(
+      2 * (state.quaternion.w * state.quaternion.y + state.quaternion.x * state.quaternion.z),
+      1 - 2 * (state.quaternion.y * state.quaternion.y + state.quaternion.z * state.quaternion.z)
+    );
+  }
+  rig.contactShadow.scale.set(spec.dimensions.width * 1.65, spec.dimensions.length * 1.48, 1);
+  rig.contactShadow.material.opacity = groundedCount === 4 ? 0.78 : groundedCount >= 2 ? 0.62 : groundedCount === 1 ? 0.38 : 0.12;
 
   // Steering wheel animates inside cockpit
   rig.steeringWheelMesh.rotation.z = -state.steerInput * 1.9;
