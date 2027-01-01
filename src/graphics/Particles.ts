@@ -46,7 +46,7 @@ export class ParticleSystem {
       this.smokeDummy.scale.set(0.01, 0.01, 0.01);
       this.smokeDummy.updateMatrix();
       this.smokeMesh.setMatrixAt(i, this.smokeDummy.matrix);
-      this.smokeMesh.setColorAt(i, new THREE.Color(p.tint));
+      this.smokeMesh.setColorAt(i, new THREE.Color(0xffffff));
     }
     this.group.add(this.smokeMesh);
 
