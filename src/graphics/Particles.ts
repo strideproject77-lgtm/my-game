@@ -93,7 +93,7 @@ export class ParticleSystem {
     p.grow = 2.4;
   }
 
-  public update(state: VehicleState, rainIntensity: number, dt: number): void {
+  public update(state: VehicleState, rainIntensity: number, dt: number, wetness = 0): void {
     if (!this.enabled) return;
 
     // Emit effects from real wheel telemetry: rear-tire smoke only during a
@@ -106,7 +106,7 @@ export class ParticleSystem {
       const rearDriftTire = i >= 2 && state.isDrifting && roadSurface &&
         Math.abs(state.driftAngleDeg) > 12 && w.skidIntensity > 0.34;
       const dusting = looseGround && w.skidIntensity > 0.12;
-      const wetSpray = roadSurface && rainIntensity > 0.08 && w.skidIntensity > 0.2;
+      const wetSpray = roadSurface && (rainIntensity > 0.08 || wetness > 0.32) && w.skidIntensity > 0.2;
       if (!rearDriftTire && !dusting && !wetSpray) continue;
 
       const tint = dusting ? 0xb7a58a : wetSpray ? 0xd8e8f2 : 0xc9cdd2;
@@ -148,6 +148,7 @@ export class ParticleSystem {
       this.smokeDummy.scale.set(s, s, s);
       this.smokeDummy.updateMatrix();
       this.smokeMesh.setMatrixAt(i, this.smokeDummy.matrix);
+      this.smokeMesh.setColorAt(i, new THREE.Color(p.tint));
     }
     this.smokeMesh.instanceMatrix.needsUpdate = true;
     if (this.smokeMesh.instanceColor) this.smokeMesh.instanceColor.needsUpdate = true;

@@ -95,8 +95,7 @@ export class GameRenderer {
       vertexShader: `
         varying vec3 vWorldPosition;
         void main() {
-          vec4 worldPosition = modelMatrix * vec4(position, 1.0);
-          vWorldPosition = worldPosition.xyz;
+          vWorldPosition = position;
           gl_Position = projectionMatrix * viewMatrix * worldPosition;
         }
       `,
@@ -206,6 +205,7 @@ export class GameRenderer {
   }
 
   public updateLighting(lighting: LightingSnapshot, focusPos: { x: number; y: number; z: number }): void {
+    this.skyDome.position.set(focusPos.x, focusPos.y, focusPos.z);
     this.skyUniforms.topColor.value.setHex(lighting.skyTopColor);
     this.skyUniforms.bottomColor.value.setHex(lighting.skyHorizonColor);
     this.fog.color.setHex(lighting.fogColor);
