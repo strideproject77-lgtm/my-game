@@ -605,7 +605,7 @@ export class GameEngine {
     );
 
     // Render frame
-    this.renderer.render();
+    this.renderer.render(this.playerPhysics.state.speedKmh, this.save.graphics.motionEffects);
 
     // Update telemetry HUD
     this.onTelemetry?.(this);

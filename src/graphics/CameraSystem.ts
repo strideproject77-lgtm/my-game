@@ -47,8 +47,9 @@ export class CameraSystem {
     const d = spec.dimensions;
 
     // Speed-dependent FOV surge for visceral sense of speed
-    const speedFovAdd = graphics.motionEffects ? clamp((state.speedKmh / 290) * 14, 0, 15) : 0;
-    const targetFov = clamp(graphics.fovBase + (this.mode === 'cockpit' ? -4 : 0) + speedFovAdd, 52, 92);
+    const speedFovAdd = graphics.motionEffects ? clamp((state.speedKmh / 265) * 22, 0, 23) : 0;
+    const driftFovAdd = graphics.motionEffects ? clamp(Math.abs(state.lateralSpeedMs) * 0.16, 0, 3.5) : 0;
+    const targetFov = clamp(graphics.fovBase + (this.mode === 'cockpit' ? -2 : 0) + speedFovAdd + driftFovAdd, 54, 106);
     camera.fov = lerp(camera.fov, targetFov, clamp(dt * 4.5, 0, 1));
     camera.updateProjectionMatrix();
 

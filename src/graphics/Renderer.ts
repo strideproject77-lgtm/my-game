@@ -18,6 +18,10 @@ export class GameRenderer {
   private hdriEnvironment: THREE.Texture | null = null;
   private container: HTMLElement;
   private disposed = false;
+  private motionTarget!: THREE.WebGLRenderTarget;
+  private motionMaterial!: THREE.ShaderMaterial;
+  private motionScene!: THREE.Scene;
+  private motionCamera!: THREE.OrthographicCamera;
 
   // CC0 Poly Haven 1K outdoor sky: lightweight enough for mobile while retaining HDR highlights.
   private static readonly HDRI_URL = 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloofendal_48d_partly_cloudy_puresky_1k.hdr';
@@ -48,6 +52,35 @@ export class GameRenderer {
     const w = Math.max(1, container.clientWidth);
     const h = Math.max(1, container.clientHeight);
     this.camera = new THREE.PerspectiveCamera(settings.fovBase, w / h, 0.15, 2200);
+
+    this.motionTarget = new THREE.WebGLRenderTarget(w, h, {
+      depthBuffer: true, stencilBuffer: false,
+      minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+      format: THREE.RGBAFormat
+    });
+    this.motionTarget.texture.colorSpace = THREE.SRGBColorSpace;
+    this.motionMaterial = new THREE.ShaderMaterial({
+      uniforms: { tDiffuse: { value: this.motionTarget.texture }, strength: { value: 0 } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position,1.0); }',
+      fragmentShader: `
+        uniform sampler2D tDiffuse;
+        uniform float strength;
+        varying vec2 vUv;
+        void main() {
+          vec2 radial = vUv - vec2(0.5);
+          vec4 color = texture2D(tDiffuse, vUv) * 0.34;
+          color += texture2D(tDiffuse, vUv - radial * strength * 0.22) * 0.22;
+          color += texture2D(tDiffuse, vUv - radial * strength * 0.48) * 0.18;
+          color += texture2D(tDiffuse, vUv - radial * strength * 0.76) * 0.14;
+          color += texture2D(tDiffuse, vUv - radial * strength) * 0.12;
+          gl_FragColor = color;
+        }
+      `,
+      depthTest: false, depthWrite: false, toneMapped: false
+    });
+    this.motionScene = new THREE.Scene();
+    this.motionCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    this.motionScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.motionMaterial));
 
     // Atmospheric gradient sky dome
     this.skyUniforms = {
@@ -164,6 +197,7 @@ export class GameRenderer {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
+    this.motionTarget.setSize(Math.max(1, Math.floor(w * this.renderer.getPixelRatio())), Math.max(1, Math.floor(h * this.renderer.getPixelRatio())));
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
   }
@@ -192,8 +226,19 @@ export class GameRenderer {
     this.sunLight.intensity = lighting.sunIntensity;
   }
 
-  public render(): void {
+  public render(speedKmh = 0, enabled = true): void {
+    const blurStrength = enabled ? THREE.MathUtils.smoothstep(speedKmh, 105, 285) * 0.014 : 0;
+    this.motionMaterial.uniforms.strength.value = blurStrength;
+    if (blurStrength < 0.00015) {
+      this.renderer.setRenderTarget(null);
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+    this.renderer.setRenderTarget(this.motionTarget);
+    this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
+    this.renderer.setRenderTarget(null);
+    this.renderer.render(this.motionScene, this.motionCamera);
   }
 
   public dispose(): void {
@@ -201,6 +246,8 @@ export class GameRenderer {
     this.scene.background = null;
     this.hdriTexture?.dispose();
     this.hdriEnvironment?.dispose();
+    this.motionTarget.dispose();
+    this.motionMaterial.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

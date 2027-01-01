@@ -17,6 +17,10 @@ export interface VehicleRig {
   steeringWheelMesh: THREE.Object3D;
   underglowLight?: THREE.PointLight;
   contactShadow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  suspensionSprings: THREE.Mesh[];
+  suspensionBodies: THREE.Mesh[];
+  suspensionRods: THREE.Mesh[];
+  brakePitch: number;
 }
 
 function getPaintMaterialParams(finish: VehicleVisualConfig['paintFinish']): { metalness: number; roughness: number; clearcoat: number; clearcoatRoughness: number } {
@@ -409,19 +413,52 @@ export function buildVehicleRig(
       duck.rotation.x = -0.5;
       bodyGroup.add(duck);
     } else if (visual.spoilerStyle === 'gt-wing' || visual.spoilerStyle === 'swan-neck') {
-      const bladeH = visual.spoilerStyle === 'swan-neck' ? 0.46 : 0.34;
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 1.04, 0.055, 0.32), carbonMat);
-      blade.position.set(0, wingBaseY + bladeH, wingZ - 0.06);
-      blade.rotation.x = -0.1;
+      const bladeH = visual.spoilerStyle === 'swan-neck' ? 0.52 : 0.38;
+      // Cambered extruded airfoil instead of a flat rectangular plank.
+      const chord = visual.spoilerStyle === 'swan-neck' ? 0.42 : 0.36;
+      const foil = new THREE.Shape();
+      foil.moveTo(-chord * 0.5, 0);
+      foil.quadraticCurveTo(-chord * 0.22, 0.105, chord * 0.12, 0.072);
+      foil.quadraticCurveTo(chord * 0.42, 0.035, chord * 0.5, 0.008);
+      foil.quadraticCurveTo(chord * 0.18, -0.032, -chord * 0.5, 0);
+      const foilGeo = new THREE.ExtrudeGeometry(foil, {
+        depth: bodyW * 1.02, steps: 1, bevelEnabled: true,
+        bevelSegments: 2, bevelSize: 0.009, bevelThickness: 0.009
+      });
+      foilGeo.rotateY(Math.PI * 0.5);
+      foilGeo.translate(-bodyW * 0.51, 0, 0);
+      const blade = new THREE.Mesh(foilGeo, carbonMat);
+      blade.position.set(0, wingBaseY + bladeH, wingZ - 0.07);
+      blade.rotation.x = -0.055;
       blade.castShadow = true;
+      blade.receiveShadow = true;
       bodyGroup.add(blade);
+
+      // Swept endplates and twin aero uprights.
       for (const sx of [-1, 1]) {
-        const endPlate = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.24, 0.42), bodyMat);
-        endPlate.position.set(sx * bodyW * 0.52, wingBaseY + bladeH, wingZ - 0.06);
-        bodyGroup.add(endPlate);
-        const strut = new THREE.Mesh(new THREE.BoxGeometry(0.045, bladeH, 0.1), trimMat);
-        strut.position.set(sx * bodyW * 0.26, wingBaseY + bladeH * 0.5, wingZ);
-        bodyGroup.add(strut);
+        const plateShape = new THREE.Shape();
+        plateShape.moveTo(-0.22, -0.12);
+        plateShape.lineTo(0.19, -0.12);
+        plateShape.lineTo(0.21, 0.12);
+        plateShape.lineTo(0.12, 0.19);
+        plateShape.lineTo(-0.17, 0.16);
+        plateShape.closePath();
+        const plate = new THREE.Mesh(
+          new THREE.ExtrudeGeometry(plateShape, { depth: 0.025, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.006, bevelSegments: 2 }),
+          carbonMat
+        );
+        plate.position.set(sx * bodyW * 0.49, wingBaseY + bladeH, wingZ - 0.07);
+        plate.rotation.y = sx * 0.06;
+        plate.castShadow = true;
+        bodyGroup.add(plate);
+
+        for (const offset of [-0.12, 0.12]) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.038, bladeH * 0.82, 10), carbonMat);
+          post.position.set(sx * bodyW * 0.24, wingBaseY + bladeH * 0.49, wingZ + offset);
+          post.rotation.z = visual.spoilerStyle === 'swan-neck' ? sx * -0.16 : 0;
+          post.castShadow = true;
+          bodyGroup.add(post);
+        }
       }
     }
 
@@ -547,6 +584,9 @@ export function buildVehicleRig(
   // 4 independent articulated wheels in world space (added directly to root for accurate raycast grounding)
   const wheels: THREE.Group[] = [];
   const wheelMeshes: THREE.Group[] = [];
+  const suspensionSprings: THREE.Mesh[] = [];
+  const suspensionBodies: THREE.Mesh[] = [];
+  const suspensionRods: THREE.Mesh[] = [];
   for (let i = 0; i < 4; i++) {
     const isFront = i < 2;
     const isLeft = i % 2 === 0;
@@ -556,6 +596,31 @@ export function buildVehicleRig(
     if (isLeft) {
       pivot.scale.x = -1; // Mirror spoke depth & caliper nicely to exterior side
     }
+    // Visible coil-over spring, damper casing and polished piston rod.
+    const springPoints: THREE.Vector3[] = [];
+    for (let turn = 0; turn <= 96; turn++) {
+      const t = turn / 96;
+      const angle = t * Math.PI * 2 * 6.5;
+      springPoints.push(new THREE.Vector3(Math.cos(angle) * 0.061, t, Math.sin(angle) * 0.061));
+    }
+    const springGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(springPoints), 128, 0.012, 6, false);
+    const spring = new THREE.Mesh(springGeo, new THREE.MeshStandardMaterial({ color: 0xd5d9df, metalness: 0.82, roughness: 0.28 }));
+    spring.position.set(isLeft ? radius * 0.46 : -radius * 0.46, radius * 0.34, -0.015);
+    spring.scale.y = isFront ? 0.7 : 0.74;
+    spring.castShadow = true;
+    pivot.add(spring);
+    suspensionSprings.push(spring);
+
+    const damperBody = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.42, 12), new THREE.MeshStandardMaterial({ color: 0x252a31, metalness: 0.68, roughness: 0.34 }));
+    damperBody.position.set(isLeft ? radius * 0.46 : -radius * 0.46, radius * 0.49, 0);
+    pivot.add(damperBody);
+    suspensionBodies.push(damperBody);
+
+    const damperRod = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.32, 10), new THREE.MeshStandardMaterial({ color: 0xb8c1cb, metalness: 0.94, roughness: 0.16 }));
+    damperRod.position.set(isLeft ? radius * 0.46 : -radius * 0.46, radius * 0.76, 0);
+    pivot.add(damperRod);
+    suspensionRods.push(damperRod);
+
     root.add(pivot);
     wheels.push(pivot);
     wheelMeshes.push(spinner);
@@ -604,7 +669,11 @@ export function buildVehicleRig(
     headLightRight,
     steeringWheelMesh,
     underglowLight,
-    contactShadow
+    contactShadow,
+    suspensionSprings,
+    suspensionBodies,
+    suspensionRods,
+    brakePitch: 0
   };
 }
 
@@ -617,6 +686,9 @@ export function syncVehicleRig(
   // Position & orient chassis directly from 6-DOF physics state
   rig.bodyGroup.position.set(state.position.x, state.position.y, state.position.z);
   rig.bodyGroup.quaternion.set(state.quaternion.x, state.quaternion.y, state.quaternion.z, state.quaternion.w);
+  const targetBrakePitch = THREE.MathUtils.clamp(-state.gForceLong * 0.024, 0, 0.075);
+  rig.brakePitch += (targetBrakePitch - rig.brakePitch) * 0.18;
+  rig.bodyGroup.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), rig.brakePitch));
 
   const qCar = new THREE.Quaternion(state.quaternion.x, state.quaternion.y, state.quaternion.z, state.quaternion.w);
   for (let i = 0; i < 4; i++) {
@@ -627,6 +699,11 @@ export function syncVehicleRig(
     const spinner = rig.wheelMeshes[i];
 
     pivot.position.set(wt.worldWheelPos.x, wt.worldWheelPos.y, wt.worldWheelPos.z);
+    const restLength = isFront ? spec.suspension.frontRestLength : spec.suspension.rearRestLength;
+    const suspensionScale = THREE.MathUtils.clamp(wt.suspensionLength / Math.max(0.12, restLength), 0.72, 1.18);
+    rig.suspensionSprings[i].scale.y = suspensionScale * (isFront ? 0.7 : 0.74);
+    rig.suspensionBodies[i].scale.y = suspensionScale;
+    rig.suspensionRods[i].scale.y = suspensionScale;
 
     const camberRad = (isFront ? spec.suspension.camberFrontDeg : spec.suspension.camberRearDeg) * DEG2RAD;
     const qSteer = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), wt.steerAngle);
