@@ -13,7 +13,15 @@ export class GameRenderer {
   public readonly hemiLight: THREE.HemisphereLight;
   public readonly fog: THREE.FogExp2;
 
-  private skyUniforms: { topColor: { value: THREE.Color }; bottomColor: { value: THREE.Color } };
+  private skyUniforms: {
+    topColor: { value: THREE.Color };
+    bottomColor: { value: THREE.Color };
+    sunDirection: { value: THREE.Vector3 };
+    sunColor: { value: THREE.Color };
+    nightFactor: { value: number };
+    cloudCover: { value: number };
+    time: { value: number };
+  };
   private skyDome!: THREE.Mesh;
   private container: HTMLElement;
   private disposed = false;
@@ -86,10 +94,17 @@ export class GameRenderer {
     this.motionCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.motionScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.motionMaterial));
 
-    // Atmospheric gradient sky dome
+    // Atmospheric gradient sky dome: physically-inspired gradient, sun disc and
+    // halo aligned with the directional light, drifting layered clouds, and a
+    // star field that only emerges on clear nights.
     this.skyUniforms = {
       topColor: { value: new THREE.Color(0x1d5fa7) },
-      bottomColor: { value: new THREE.Color(0xa9cde8) }
+      bottomColor: { value: new THREE.Color(0xa9cde8) },
+      sunDirection: { value: new THREE.Vector3(0.4, 0.6, 0.3) },
+      sunColor: { value: new THREE.Color(0xfff5e0) },
+      nightFactor: { value: 0 },
+      cloudCover: { value: 0.35 },
+      time: { value: 0 }
     };
     const skyGeo = new THREE.SphereGeometry(1800, 24, 16);
     const skyMat = new THREE.ShaderMaterial({
@@ -106,6 +121,11 @@ export class GameRenderer {
       fragmentShader: `
         uniform vec3 topColor;
         uniform vec3 bottomColor;
+        uniform vec3 sunDirection;
+        uniform vec3 sunColor;
+        uniform float nightFactor;
+        uniform float cloudCover;
+        uniform float time;
         varying vec3 vWorldPosition;
         float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float noise(vec2 p) {
@@ -113,16 +133,43 @@ export class GameRenderer {
           f = f * f * (3.0 - 2.0 * f);
           return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y);
         }
+        float fbm(vec2 p) {
+          float density = 0.0, amplitude = 0.55;
+          for (int k = 0; k < 5; k++) { density += noise(p) * amplitude; p = p * 2.13 + 7.3; amplitude *= 0.5; }
+          return density;
+        }
         void main() {
           vec3 dir = normalize(vWorldPosition);
           float h = clamp(dir.y, 0.0, 1.0);
           vec3 sky = mix(bottomColor, topColor, pow(h, 0.58));
-          vec2 p = dir.xz / (dir.y + 0.18) * 1.6;
-          float density = 0.0, amplitude = 0.55;
-          for (int k = 0; k < 5; k++) { density += noise(p) * amplitude; p = p * 2.13 + 7.3; amplitude *= 0.5; }
-          float cloud = smoothstep(0.48, 0.82, density) * smoothstep(0.015, 0.16, dir.y);
+          // Rayleigh-ish horizon haze concentrated near the horizon line.
+          sky = mix(sky, bottomColor, pow(1.0 - h, 6.0) * 0.55);
+          vec2 p = dir.xz / (dir.y + 0.18) * 1.6 + vec2(time * 0.004, time * 0.0016);
+          float density = fbm(p);
+          float density2 = fbm(p * 0.42 + 13.7 - vec2(time * 0.0018, 0.0));
+          float cover = clamp(cloudCover * 1.35, 0.04, 1.0);
+          float cloud = smoothstep(0.86 - cover * 0.45, 1.05 - cover * 0.3, density) * smoothstep(0.015, 0.16, dir.y);
+          float cloud2 = smoothstep(0.62, 0.92, density2) * cover * 0.5 * smoothstep(0.02, 0.22, dir.y);
           float light = clamp(dot(bottomColor, vec3(0.33)) * 1.9, 0.04, 1.0);
-          sky = mix(sky, vec3(light) * mix(1.0, 0.82, smoothstep(0.6, 0.95, density)), cloud * 0.9);
+          vec3 cloudCol = vec3(light) * mix(1.05, 0.78, smoothstep(0.6, 0.95, density));
+          // Silver lining where cloud edges catch the sun.
+          float sunAmount = clamp(dot(dir, sunDirection), 0.0, 1.0);
+          cloudCol += sunColor * pow(sunAmount, 6.0) * 0.35;
+          sky = mix(sky, cloudCol, clamp(cloud * 0.92 + cloud2 * 0.55, 0.0, 1.0));
+          // Sun disc + wide atmospheric halo, strongest in clear daylight.
+          float daySun = 1.0 - nightFactor;
+          sky += sunColor * pow(sunAmount, 900.0) * 6.0 * daySun * (1.0 - cloud * 0.85);
+          sky += sunColor * pow(sunAmount, 90.0) * 0.55 * daySun;
+          sky += sunColor * pow(sunAmount, 7.0) * 0.13 * daySun * (1.0 - cloud * 0.5);
+          // Stars: quantized cell hash on the dome, only on clear nights.
+          if (nightFactor > 0.03 && dir.y > 0.02) {
+            vec2 sp = vec2(atan(dir.z, dir.x) * 57.2958 / 1.4, dir.y * 160.0);
+            vec2 cell = floor(sp);
+            float star = step(0.9975, hash(cell));
+            float twinkle = 0.65 + 0.35 * sin(time * 2.1 + hash(cell + 7.0) * 40.0);
+            float fade = smoothstep(0.03, 0.3, dir.y) * nightFactor * (1.0 - cloudCover) * (1.0 - cloud);
+            sky += vec3(0.85, 0.9, 1.0) * star * twinkle * fade * 1.4;
+          }
           gl_FragColor = vec4(sky, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -141,8 +188,10 @@ export class GameRenderer {
     this.sunLight.castShadow = settings.shadows;
     this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 5;
-    this.sunLight.shadow.camera.far = 260;
-    const d = 82;
+    this.sunLight.shadow.camera.far = 240;
+    // A tighter shadow frustum centred on the player keeps contact shadows crisp
+    // instead of spreading texels across the whole block.
+    const d = 58;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
@@ -196,7 +245,7 @@ export class GameRenderer {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
     this.renderer.shadowMap.enabled = settings.shadows && settings.preset !== 'low';
     this.sunLight.castShadow = this.renderer.shadowMap.enabled;
-    const mapSize = settings.preset === 'ultra' ? 2048 : settings.preset === 'high' ? 1536 : 1024;
+    const mapSize = settings.preset === 'ultra' ? 4096 : settings.preset === 'high' ? 2048 : 1024;
     if (this.sunLight.shadow.mapSize.x !== mapSize) {
       this.sunLight.shadow.mapSize.set(mapSize, mapSize);
       this.sunLight.shadow.map?.dispose();
@@ -220,11 +269,23 @@ export class GameRenderer {
     this.skyDome.position.set(focusPos.x, focusPos.y, focusPos.z);
     this.skyUniforms.topColor.value.setHex(lighting.skyTopColor);
     this.skyUniforms.bottomColor.value.setHex(lighting.skyHorizonColor);
+    this.skyUniforms.sunColor.value.setHex(lighting.sunColor);
+    this.skyUniforms.nightFactor.value = lighting.nightFactor;
+    this.skyUniforms.cloudCover.value = THREE.MathUtils.clamp(lighting.fogDensity * 160, 0.12, 1);
+    this.skyUniforms.time.value = performance.now() * 0.001;
+    const elevForDir = Math.max(-0.25, lighting.sunElevationRad);
+    this.skyUniforms.sunDirection.value.set(
+      Math.cos(lighting.sunAzimuthRad) * Math.cos(elevForDir),
+      Math.sin(elevForDir),
+      Math.sin(lighting.sunAzimuthRad) * Math.cos(elevForDir)
+    ).normalize();
     this.fog.color.setHex(lighting.fogColor);
-    // Keep image exposure and reflection fill stable while sun/sky colors transition.
-    // The previous large environment-intensity swing made the whole scene pulse dark/light.
-    this.scene.environmentIntensity = 0.56;
-    this.renderer.toneMappingExposure = 1.3;
+    // Environment reflections follow daylight smoothly (dim blue at night, full
+    // photographic fill by day) instead of a constant studio level that made
+    // midnight paint look artificially lit.
+    const daylight = THREE.MathUtils.clamp(lighting.sunIntensity / 2.4, 0.02, 1);
+    this.scene.environmentIntensity = THREE.MathUtils.lerp(0.56, 0.3, lighting.nightFactor) * (0.55 + daylight * 0.45);
+    this.renderer.toneMappingExposure = THREE.MathUtils.lerp(1.3, 1.12, lighting.nightFactor);
     this.fog.density = lighting.fogDensity;
 
     this.hemiLight.color.setHex(lighting.hemiSkyColor);

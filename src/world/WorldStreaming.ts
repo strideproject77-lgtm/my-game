@@ -116,6 +116,51 @@ function makeAsphaltTexture(isCircuit: boolean, isGravel: boolean): THREE.Canvas
   return tex;
 }
 
+/**
+ * Roughness map for asphalt: polished dark wheel tracks (smoother, lower
+ * roughness) run under the traffic lanes while the aggregate between them
+ * stays matte. Multiplies the material scalar, so wet-weather gloss still works.
+ */
+function makeAsphaltRoughnessTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#e2e2e2';
+  ctx.fillRect(0, 0, 512, 512);
+  let seed = 0x9e3779;
+  const random = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  // Broad tonal patches from repairs and ageing.
+  for (let i = 0; i < 90; i++) {
+    const v = 185 + Math.floor(random() * 55);
+    ctx.fillStyle = `rgba(${v},${v},${v},0.35)`;
+    ctx.fillRect(random() * 512, random() * 512, 30 + random() * 130, 20 + random() * 90);
+  }
+  // Polished wheel tracks aligned with the darkened lanes in the colour map.
+  for (const [x0, x1] of [[92, 166], [346, 420]] as const) {
+    const grad = ctx.createLinearGradient(x0 - 26, 0, x1 + 26, 0);
+    grad.addColorStop(0, 'rgba(105,105,105,0)');
+    grad.addColorStop(0.5, 'rgba(105,105,105,0.55)');
+    grad.addColorStop(1, 'rgba(105,105,105,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(x0 - 26, 0, x1 - x0 + 52, 512);
+  }
+  // Aggregate speckle.
+  for (let i = 0; i < 7000; i++) {
+    const v = 150 + Math.floor(random() * 105);
+    ctx.fillStyle = `rgba(${v},${v},${v},0.5)`;
+    ctx.fillRect(random() * 512, random() * 512, 2, 2);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  return tex;
+}
+
 /** Curtain-wall facade: sky-reflecting glass, slim mullions, floor slabs and the odd drawn blind. */
 function makeFacadeTexture(tint: number): { color: THREE.CanvasTexture; glow: THREE.CanvasTexture } {
   const make = () => {
@@ -266,18 +311,26 @@ export class WorldStreaming {
   private waterMesh: THREE.Mesh;
   private checkpointRingMat: THREE.MeshBasicMaterial;
   private activeCheckpoints: THREE.Mesh[] = [];
+  private readonly facadeMaterials: THREE.MeshStandardMaterial[] = [];
+  private lampPoolMat: THREE.MeshBasicMaterial | null = null;
+  private waterClock = 0;
+  private lastWaterNow = 0;
 
   constructor(worldMap: WorldMap) {
     // 1. Multi-material PBR terrain. Triangle batches are split by sampled
     // biome so grass, alpine rock, gravel shoulders and shoreline use real maps.
     const terrainSize = WORLD_HALF_SIZE * 2;
-    const segs = 256;
+    const segs = 384;
     const terrainGeo = new THREE.PlaneGeometry(terrainSize, terrainSize, segs, segs);
     terrainGeo.rotateX(-Math.PI * 0.5);
     const posAttr = terrainGeo.attributes.position as THREE.BufferAttribute;
     const uv = new Float32Array(posAttr.count * 2);
     const colors = new Float32Array(posAttr.count * 3);
     const color = new THREE.Color();
+    const gravelDark = new THREE.Color(0x6f6a5e);
+    const rockDark = new THREE.Color(0x66726e);
+    const highGrassDark = new THREE.Color(0x93a07a);
+    const dryGrass = new THREE.Color(0xd8c491);
 
     for (let i = 0; i < posAttr.count; i++) {
       const x = posAttr.getX(i);
@@ -295,20 +348,36 @@ export class WorldStreaming {
         }
       }
       posAttr.setY(i, terrainY);
-      uv[i * 2] = x / 13;
-      uv[i * 2 + 1] = z / 13;
+      uv[i * 2] = x / 9;
+      uv[i * 2 + 1] = z / 9;
 
       const nearRoad = nearest && Math.abs(nearest.signedLateral) < nearest.road.width * 0.5 + 13;
       const kind = sample.height < WATER_LEVEL + 1.0 ? 2
         : sample.height > 62 ? 1
         : nearRoad || sample.surface === 'gravel' ? 2 : 0;
-      if (kind === 2) color.setHex(sample.height < WATER_LEVEL + 1.0 ? 0xc0a77f : 0x898477);
-      else if (kind === 1) color.setHex(0x8b9695);
-      else if (sample.height > 32) color.setHex(0xb9c4a8);
-      else color.setHex(0xe4e8d8);
-      colors[i * 3] = color.r;
-      colors[i * 3 + 1] = color.g;
-      colors[i * 3 + 2] = color.b;
+      // Large-scale patchiness: lush lowland, sun-dried grass on the rises,
+      // plus fine per-vertex variation so the photo grass never tiles flat.
+      const patch = 0.5 + 0.5 * Math.sin(x * 0.021 + Math.sin(z * 0.013) * 3.1) * Math.sin(z * 0.017 + Math.sin(x * 0.011) * 2.3);
+      const fine = 0.5 + 0.5 * Math.sin(x * 0.19 + z * 0.13) * Math.sin(z * 0.17 - x * 0.07);
+      const strata = 0.5 + 0.5 * Math.sin(sample.height * 0.55 + Math.sin(x * 0.004 + z * 0.004) * 2.0);
+      if (kind === 2) {
+        color.setHex(sample.height < WATER_LEVEL + 1.0 ? 0xc0a77f : 0x898477);
+        color.lerp(gravelDark, patch * 0.35);
+      } else if (kind === 1) {
+        color.setHex(0x8b9695);
+        color.lerp(rockDark, patch * 0.45 + strata * 0.18);
+      } else if (sample.height > 32) {
+        color.setHex(0xb9c4a8);
+        color.lerp(highGrassDark, patch * 0.6);
+      } else {
+        color.setHex(0xe4e8d8);
+        // Dry golden patches drift across the vivid lowland grass.
+        color.lerp(dryGrass, patch * patch * 0.55);
+      }
+      const shade = 0.9 + fine * 0.16 + patch * 0.05;
+      colors[i * 3] = color.r * shade;
+      colors[i * 3 + 1] = color.g * shade;
+      colors[i * 3 + 2] = color.b * shade;
     }
 
     terrainGeo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
@@ -340,9 +409,20 @@ export class WorldStreaming {
         const sample = worldMap.sampleHeight(cx, cz);
         const nearest = worldMap.roadNetwork.findNearestRoad(cx, cz, 118);
         const nearRoad = nearest && Math.abs(nearest.signedLateral) < nearest.road.width * 0.5 + 13;
-        const kind = sample.height < WATER_LEVEL + 1.0 ? 2
+        // Steep faces are exposed rock regardless of altitude, so cuttings and
+        // cliff walls stop reading as impossible vertical grass.
+        const ax = posAttr.getX(a), ay = posAttr.getY(a), az = posAttr.getZ(a);
+        const abx = posAttr.getX(b) - ax, aby = posAttr.getY(b) - ay, abz = posAttr.getZ(b) - az;
+        const acx = posAttr.getX(c) - ax, acy = posAttr.getY(c) - ay, acz = posAttr.getZ(c) - az;
+        const cnx = aby * acz - abz * acy;
+        const cny = abz * acx - abx * acz;
+        const cnz = abx * acy - aby * acx;
+        const cnLen = Math.hypot(cnx, cny, cnz) || 1;
+        const steepRock = Math.abs(cny) / cnLen < 0.7 && sample.height > WATER_LEVEL + 2.5;
+        let kind = sample.height < WATER_LEVEL + 1.0 ? 2
           : sample.height > 62 ? 1
           : nearRoad || sample.surface === 'gravel' ? 2 : 0;
+        if (kind === 0 && steepRock) kind = 1;
         batches[kind].push(a, b, c);
       }
       const merged: number[] = [];
@@ -363,14 +443,18 @@ export class WorldStreaming {
     const waterGeo = new THREE.PlaneGeometry(terrainSize * 1.9, terrainSize * 1.9);
     waterGeo.rotateX(-Math.PI * 0.5);
     const waterMat = new THREE.MeshStandardMaterial({
-      color: 0x164a6e,
-      roughness: 0.14,
-      metalness: 0.65,
+      color: 0x0d3d5c,
+      roughness: 0.07,
+      metalness: 0.05,
       transparent: true,
-      opacity: 0.88
+      opacity: 0.94,
+      envMapIntensity: 1.5
     });
     const ripples = photoTexture('water_n.jpg', 90, 90, false);
-    if (ripples) waterMat.normalMap = ripples;
+    if (ripples) {
+      waterMat.normalMap = ripples;
+      waterMat.normalScale.set(0.55, 0.55);
+    }
     this.waterMesh = new THREE.Mesh(waterGeo, waterMat);
     this.waterMesh.position.y = WATER_LEVEL;
     this.group.add(this.waterMesh);
@@ -391,8 +475,12 @@ export class WorldStreaming {
       roughness: 0.96,
       metalness: 0.02
     }), 'gravel', { albedo: false, normalScale: 0.92 });
-    // Let the scalar values rule; the noise maps would multiply metalness to near zero and vary gloss in blotches.
-    for (const mat of [asphaltMat, circuitMat]) mat.metalnessMap = mat.roughnessMap = null;
+    // The generated noise maps would multiply metalness to near zero in blotches;
+    // gloss variation instead comes from this authored track-polish roughness map.
+    for (const mat of [asphaltMat, circuitMat]) mat.metalnessMap = null;
+    const roadRoughness = makeAsphaltRoughnessTexture();
+    asphaltMat.roughnessMap = roadRoughness;
+    circuitMat.roughnessMap = roadRoughness;
     this.roadMaterials.push(asphaltMat, circuitMat);
 
     const shoulderMat = applyPBRMaps(new THREE.MeshStandardMaterial({
@@ -424,6 +512,7 @@ export class WorldStreaming {
     const railPositions: THREE.Matrix4[] = [];
     const polePositions: THREE.Matrix4[] = [];
     const bulbPositions: THREE.Matrix4[] = [];
+    const poolPositions: THREE.Matrix4[] = [];
     const reflectorPositions: THREE.Matrix4[] = [];
     const reflectorColors: THREE.Color[] = [];
     const dummy = new THREE.Object3D();
@@ -501,6 +590,13 @@ export class WorldStreaming {
           dummy.scale.set(1.2, 0.18, 0.45);
           dummy.updateMatrix();
           bulbPositions.push(dummy.matrix.clone());
+
+          // Warm pool of light spilling onto the carriageway under each lamp.
+          dummy.position.set(s.x + s.nx * (halfW - 1.7) * side, s.y + 0.09, s.z + s.nz * (halfW - 1.7) * side);
+          dummy.rotation.set(0, yaw, 0);
+          dummy.scale.set(1.5, 1, 2.7);
+          dummy.updateMatrix();
+          poolPositions.push(dummy.matrix.clone());
         }
       }
     }
@@ -566,6 +662,23 @@ export class WorldStreaming {
       bulbPositions.forEach((m, i) => bulbInst.setMatrixAt(i, m));
       this.group.add(bulbInst);
     }
+    if (poolPositions.length > 0) {
+      this.lampPoolMat = new THREE.MeshBasicMaterial({
+        color: 0xffbe78,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const poolGeo = new THREE.CircleGeometry(3.1, 20);
+      poolGeo.rotateX(-Math.PI * 0.5);
+      const poolInst = new THREE.InstancedMesh(poolGeo, this.lampPoolMat, poolPositions.length);
+      poolPositions.forEach((m, i) => poolInst.setMatrixAt(i, m));
+      poolInst.instanceMatrix.needsUpdate = true;
+      poolInst.renderOrder = 3;
+      poolInst.frustumCulled = false;
+      this.group.add(poolInst);
+    }
 
     // 4. Buildings (neon Tokyo towers, warehouses, traditional timber houses, garage HQ)
     const texCache = new Map<number, ReturnType<typeof makeFacadeTexture>>();
@@ -575,6 +688,8 @@ export class WorldStreaming {
     const trimMat = applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0x20252b, metalness: 0.32, roughness: 0.62 }), 'steel', { normalScale: 0.3 });
     const carbonMat = applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0x171b20, metalness: 0.52, roughness: 0.3 }), 'carbon-fiber', { normalScale: 0.34 });
     const satinMetal = applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0x9ba6af, metalness: 0.86, roughness: 0.24 }), 'steel', { normalScale: 0.22 });
+    const beaconMat = new THREE.MeshStandardMaterial({ color: 0x550000, emissive: 0xff2233, emissiveIntensity: 0.4, roughness: 0.4 });
+    this.neonMaterials.push(beaconMat);
 
     for (const b of worldMap.buildings) {
       const seed = Math.abs(Math.floor(hash2D(Math.round(b.x * 3), Math.round(b.z * 5)) * 10000));
@@ -652,8 +767,9 @@ export class WorldStreaming {
         }
         const bMat = new THREE.MeshStandardMaterial({
           map: facade.color, emissiveMap: facade.glow, emissive: new THREE.Color(0xffffff),
-          emissiveIntensity: 0.35, roughness: 0.16, metalness: 0.55
+          emissiveIntensity: 0.08, roughness: 0.16, metalness: 0.55, envMapIntensity: 1.15
         });
+        this.facadeMaterials.push(bMat);
         // Tapered podium + offset upper volumes break the repeated cuboid skyline.
         const podiumH = b.h * (0.12 + (variation % 3) * 0.025);
         add(new THREE.BoxGeometry(b.w * 1.08, podiumH, b.d * 1.08), warehouseMat, 0, podiumH * 0.5, 0);
@@ -681,6 +797,12 @@ export class WorldStreaming {
         add(new THREE.BoxGeometry(towerW * (0.55 + variation * 0.035), 0.5 + variation * 0.08, towerD * 0.55), crownMat, 0, b.h + 0.22, 0);
         const roofUnit = add(new THREE.BoxGeometry(towerW * 0.28, 0.7, towerD * 0.24), warehouseMat, towerW * 0.2, b.h + 0.55, -towerD * 0.12);
         roofUnit.rotation.y = variation * 0.12;
+        // Antenna mast with a red aircraft warning beacon on the tallest towers.
+        if (b.h > 68) {
+          add(new THREE.CylinderGeometry(0.07, 0.13, 3.4, 6), satinMetal, -towerW * 0.3, b.h + 1.9, towerD * 0.2, false);
+          const beacon = add(new THREE.SphereGeometry(0.22, 10, 8), beaconMat, -towerW * 0.3, b.h + 3.65, towerD * 0.2, false);
+          beacon.castShadow = false;
+        }
       }
       this.group.add(building);
     }
@@ -743,8 +865,12 @@ export class WorldStreaming {
   }
 
   public updateEnvironment(wetness: number, nightFactor: number): void {
+    const now = performance.now();
+    const dt = this.lastWaterNow ? Math.min(0.1, (now - this.lastWaterNow) / 1000) : 0;
+    this.lastWaterNow = now;
+    this.waterClock += dt;
     const waves = (this.waterMesh.material as THREE.MeshStandardMaterial).normalMap;
-    if (waves) waves.offset.set((performance.now() * 0.000012) % 1, (performance.now() * 0.000007) % 1);
+    if (waves) waves.offset.set(this.waterClock * 0.012, this.waterClock * 0.007);
     // Wet roads become glossy & reflective in rain
     for (const mat of this.roadMaterials) {
       mat.roughness = 0.9 - wetness * 0.72;
@@ -758,6 +884,13 @@ export class WorldStreaming {
     for (const nm of this.neonMaterials) {
       nm.emissiveIntensity = 0.65 + nightFactor * 2.4;
     }
+    // Tower windows only glow after dark; by day the facade map reads as glass.
+    for (const fm of this.facadeMaterials) {
+      fm.emissiveIntensity = 0.06 + nightFactor * 0.95;
+    }
+    if (this.lampPoolMat) this.lampPoolMat.opacity = nightFactor * 0.16;
+    const waterMat = this.waterMesh.material as THREE.MeshStandardMaterial;
+    waterMat.envMapIntensity = 1.5 - nightFactor * 0.55;
   }
 
   public showRaceCheckpoints(race: RaceDefinition | null, activeIndex: number): void {

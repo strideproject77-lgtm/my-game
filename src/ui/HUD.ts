@@ -26,6 +26,9 @@ export class HUD {
   private countdownEl!: HTMLElement;
   private toastEl!: HTMLElement;
   private fpsEl!: HTMLElement;
+  private heatEl!: HTMLElement;
+  private gtaFuelEl!: HTMLElement;
+  private gtaBoostEl!: HTMLElement;
   private wheelEls: HTMLElement[] = [];
 
   constructor(
@@ -60,6 +63,7 @@ export class HUD {
         </div>
         <div class="hud-right-bar">
           <div class="hud-wallet">
+            <div id="hud-heat" class="hud-heat" title="Driving heat">☆☆☆☆☆</div>
             <span id="hud-credits">¥120,000</span>
             <small id="hud-car-name">Akira S90 GT-R</small>
           </div>
@@ -84,8 +88,12 @@ export class HUD {
       <div id="hud-toast" class="hud-toast hidden"></div>
 
       <div class="hud-minimap-wrap ui-overlay">
-        <canvas id="hud-minimap" width="184" height="184"></canvas>
-        <div class="minimap-hint">LIVE MAP <span>•</span> NORTH UP</div>
+        <canvas id="hud-minimap" width="256" height="256"></canvas>
+        <div class="gta-bars" title="Fuel / Boost">
+          <div class="gta-bar fuel"><span id="gta-fuel-bar"></span></div>
+          <div class="gta-bar"><span id="gta-boost-bar"></span></div>
+        </div>
+        <div class="minimap-hint">HEADING UP <span>•</span> LIVE MAP</div>
       </div>
 
       <div class="hud-cluster ui-overlay">
@@ -171,6 +179,9 @@ export class HUD {
     this.countdownEl = this.el.querySelector('#hud-countdown')!;
     this.toastEl = this.el.querySelector('#hud-toast')!;
     this.fpsEl = this.el.querySelector('#hud-fps')!;
+    this.heatEl = this.el.querySelector('#hud-heat')!;
+    this.gtaFuelEl = this.el.querySelector('#gta-fuel-bar')!;
+    this.gtaBoostEl = this.el.querySelector('#gta-boost-bar')!;
     this.wheelEls = [0, 1, 2, 3].map((i) => this.el.querySelector(`#tire-${i}`)!);
 
     this.el.querySelector('#btn-garage')!.addEventListener('click', handlers.onOpenGarage);
@@ -257,7 +268,18 @@ export class HUD {
     this.hpEl.textContent = `${Math.round(s.horsepowerNow)} HP`;
     this.tempEl.textContent = `${Math.round(s.engineTempC)}°C`;
     this.tempEl.classList.toggle('warn', s.engineTempC > spec.engine.overheatTempC - 6);
-    this.fuelBarEl.style.width = `${Math.min(100, (s.fuelL / Math.max(1, spec.engine.fuelCapacityL)) * 100)}%`;
+    const fuelPct = Math.min(100, (s.fuelL / Math.max(1, spec.engine.fuelCapacityL)) * 100);
+    this.fuelBarEl.style.width = `${fuelPct}%`;
+    this.gtaFuelEl.style.width = `${fuelPct}%`;
+    this.gtaBoostEl.style.width = `${Math.min(100, (boostPos / 1.8) * 100)}%`;
+    // GTA-style wanted heat: rises with extreme speed and committed drifts.
+    const heat = s.speedKmh > 230 || s.driftScoreCurrent > 2500 ? 5
+      : s.speedKmh > 185 || s.driftScoreCurrent > 1200 ? 4
+      : s.speedKmh > 145 ? 3
+      : s.isDrifting ? 2
+      : s.speedKmh > 105 ? 1 : 0;
+    this.heatEl.textContent = '★'.repeat(heat) + '☆'.repeat(5 - heat);
+    this.heatEl.classList.toggle('lit', heat > 0);
 
     this.absEl.classList.toggle('on', engine.save.assists.abs);
     this.absEl.classList.toggle('triggered', s.absActive);
@@ -324,17 +346,28 @@ export class HUD {
 
   private drawMinimap(engine: GameEngine): void {
     const ctx = this.minimapCtx;
-    const w = 184;
-    const h = 184;
-    const scale = 0.24; // Local navigation scale: readable nearby streets and destinations.
+    const w = ctx.canvas.width;
+    const h = ctx.canvas.height;
+    const scale = 0.31; // Local navigation scale: readable nearby streets and destinations.
     const p = engine.playerPhysics.state.position;
+    const yaw = quatGetYaw(engine.playerPhysics.state.quaternion);
 
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = 'rgba(11, 16, 24, 0.88)';
+
+    // Heading-up circular map (GTA-style): the world rotates so the car always
+    // faces up, and a compass "N" orbits the rim showing true north.
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(w / 2, h / 2, w / 2 - 2, 0, Math.PI * 2);
+    ctx.clip();
+    const bg = ctx.createRadialGradient(w / 2, h / 2, 8, w / 2, h / 2, w / 2);
+    bg.addColorStop(0, '#141b24');
+    bg.addColorStop(1, '#090e15');
+    ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
 
-    ctx.save();
-    ctx.translate(w * 0.5, h * 0.5);
+    ctx.translate(w / 2, h / 2);
+    ctx.rotate(yaw - Math.PI);
 
     const toMap = (x: number, z: number) => [(x - p.x) * scale, (z - p.z) * scale];
 
@@ -349,16 +382,22 @@ export class HUD {
         else ctx.lineTo(mx, my);
       });
       if (road.closed) ctx.closePath();
-      ctx.strokeStyle = road.surface === 'circuit' ? '#f59e0b' : road.surface === 'gravel' ? '#a1887f' : '#8b9ab0';
-      ctx.lineWidth = Math.max(2, road.width * scale * 0.8);
+      ctx.strokeStyle = road.surface === 'circuit' ? '#f59e0b' : road.surface === 'gravel' ? '#a1887f' : '#93a5bc';
+      ctx.lineWidth = Math.max(2.5, road.width * scale * 0.85);
       ctx.stroke();
     }
 
-    // Active checkpoint beacon
+    // Active checkpoint beacon with a soft pulse ring
     if (engine.raceManager.activeRace && engine.raceManager.phase !== 'idle') {
       const cp = engine.raceManager.activeRace.checkpoints[engine.raceManager.getPlayerCheckpointIndex()];
       if (cp) {
         const [cx, cy] = toMap(cp.x, cp.z);
+        const pulse = (performance.now() * 0.0022) % 1;
+        ctx.strokeStyle = `rgba(0, 229, 255, ${0.75 * (1 - pulse)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 5 + pulse * 13, 0, Math.PI * 2);
+        ctx.stroke();
         ctx.fillStyle = '#00e5ff';
         ctx.beginPath();
         ctx.arc(cx, cy, 5, 0, Math.PI * 2);
@@ -371,14 +410,14 @@ export class HUD {
       const [ax, ay] = toMap(a.physics.state.position.x, a.physics.state.position.z);
       ctx.fillStyle = '#fb923c';
       ctx.beginPath();
-      ctx.arc(ax, ay, 3.5, 0, Math.PI * 2);
+      ctx.arc(ax, ay, 4.5, 0, Math.PI * 2);
       ctx.fill();
     }
     for (const rp of engine.multiplayer.remotePlayers.values()) {
       const [rx, ry] = toMap(rp.position.x, rp.position.z);
       ctx.fillStyle = '#22d3ee';
       ctx.beginPath();
-      ctx.arc(rx, ry, 4, 0, Math.PI * 2);
+      ctx.arc(rx, ry, 5, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -393,35 +432,55 @@ export class HUD {
       shrine: { color: '#c4b5fd', glyph: 'S' },
       overlook: { color: '#67e8f9', glyph: 'V' }
     };
-    ctx.font = '700 8px Inter, sans-serif';
+    ctx.font = '700 11px Inter, sans-serif';
     ctx.textAlign = 'center';
     for (const landmark of engine.worldMap.landmarks) {
       const [lx, ly] = toMap(landmark.x, landmark.z);
-      if (Math.abs(lx) > 88 || Math.abs(ly) > 88) continue;
+      if (Math.hypot(lx, ly) > w / 2 - 6) continue;
       const style = landmarkStyle[landmark.kind];
       ctx.fillStyle = 'rgba(5, 10, 16, .92)';
       ctx.beginPath();
-      ctx.arc(lx, ly, 7, 0, Math.PI * 2);
+      ctx.arc(lx, ly, 9, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = style.color;
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.8;
       ctx.stroke();
       ctx.fillStyle = style.color;
-      ctx.fillText(style.glyph, lx, ly + 3);
+      ctx.fillText(style.glyph, lx, ly + 4);
+    }
+    ctx.restore();
+
+    // Range rings
+    ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+    ctx.lineWidth = 1;
+    for (const r of [w * 0.18, w * 0.32, w * 0.46]) {
+      ctx.beginPath();
+      ctx.arc(w / 2, h / 2, r, 0, Math.PI * 2);
+      ctx.stroke();
     }
 
-    // Player heading arrow
-    const yaw = quatGetYaw(engine.playerPhysics.state.quaternion);
-    ctx.rotate(-yaw);
-    ctx.fillStyle = '#e63946';
-    ctx.beginPath();
-    ctx.moveTo(0, -7);
-    ctx.lineTo(5, 6);
-    ctx.lineTo(0, 3);
-    ctx.lineTo(-5, 6);
-    ctx.closePath();
-    ctx.fill();
+    // North marker orbiting the rim (north = -Z in world space).
+    const northX = -Math.sin(yaw);
+    const northY = Math.cos(yaw);
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.font = '800 13px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('N', w / 2 + northX * (w / 2 - 14), h / 2 + northY * (w / 2 - 14) + 4);
 
+    // Player arrow: always points up in heading-up mode, with a dark keyline.
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(0, -10);
+    ctx.lineTo(7, 8);
+    ctx.lineTo(0, 4);
+    ctx.lineTo(-7, 8);
+    ctx.closePath();
+    ctx.fillStyle = '#e63946';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.65)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
     ctx.restore();
   }
 }

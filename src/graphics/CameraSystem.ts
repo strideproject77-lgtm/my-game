@@ -88,6 +88,10 @@ export class CameraSystem {
       if (targetPos.y < gY + 0.9) targetPos.y = gY + 0.9;
       targetLook.copy(carPos).addScaledVector(dir, 2.6);
       targetLook.y += d.height * 0.42;
+      // Lean the view into lateral load so the chase camera anticipates the
+      // corner instead of lagging flat behind the car.
+      const lat = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
+      targetLook.addScaledVector(lat, clamp(state.gForceLat * 0.22, -0.55, 0.55));
 
       if (!this.initialized) {
         this.smoothPos.copy(targetPos);
@@ -100,6 +104,8 @@ export class CameraSystem {
 
       camera.position.copy(this.smoothPos);
       camera.lookAt(this.smoothLook);
+      // A whisper of camera roll with lateral G sells weight transfer.
+      if (graphics.motionEffects) camera.rotateZ(clamp(state.gForceLat * 0.012, -0.035, 0.035));
       if (graphics.motionEffects) {
         // Road buzz that grows with speed.
         const shake = clamp((state.speedKmh - 90) / 210, 0, 1) * 0.028;
