@@ -140,8 +140,8 @@ export class HUD {
 
       <div class="touch-controls ui-overlay">
         <div class="touch-left">
-          <div id="t-steer" class="steer-pad" role="slider" aria-label="Steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
-            <span>◀</span><i class="steer-knob"></i><span>▶</span>
+          <div id="t-steer" class="steer-wheel" role="slider" aria-label="Steering wheel" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
+            <i class="wheel-rim"><b></b></i>
           </div>
         </div>
         <div class="touch-right">
@@ -208,37 +208,77 @@ export class HUD {
       });
       btn.addEventListener('pointercancel', onUp);
     };
-    // Analog steering: drag left/right; the further from centre, the more lock.
-    const pad = this.el.querySelector('#t-steer') as HTMLElement;
-    const knob = pad.querySelector('.steer-knob') as HTMLElement;
+    // Steering wheel: turn it with a thumb like a real one; it springs back when released.
+    const wheel = this.el.querySelector('#t-steer') as HTMLElement;
+    const rim = wheel.querySelector('.wheel-rim') as HTMLElement;
+    const LOCK_DEG = 110;
     let steerPointer: number | null = null;
-    const setSteer = (value: number) => {
+    let lastAngle = 0;
+    let turned = 0;
+    const setSteer = (degrees: number) => {
+      turned = Math.max(-LOCK_DEG, Math.min(LOCK_DEG, degrees));
+      const value = turned / LOCK_DEG;
       handlers.onTouch({ steer: value });
-      knob.style.transform = `translateX(${value * pad.clientWidth * 0.36}px)`;
-      pad.setAttribute('aria-valuenow', String(Math.round(value * 100)));
+      rim.style.transform = `rotate(${turned}deg)`;
+      wheel.setAttribute('aria-valuenow', String(Math.round(value * 100)));
     };
-    const steerFrom = (e: PointerEvent) => {
-      const box = pad.getBoundingClientRect();
-      const value = (e.clientX - (box.left + box.width / 2)) / (box.width * 0.4);
-      setSteer(Math.max(-1, Math.min(1, value)));
+    const angleOf = (e: PointerEvent) => {
+      const box = wheel.getBoundingClientRect();
+      return (Math.atan2(e.clientY - (box.top + box.height / 2), e.clientX - (box.left + box.width / 2)) * 180) / Math.PI;
     };
     const release = (e: PointerEvent) => {
       if (e.pointerId !== steerPointer) return;
       steerPointer = null;
+      rim.classList.remove('held');
       setSteer(0);
     };
-    pad.addEventListener('pointerdown', (e) => {
+    wheel.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       steerPointer = e.pointerId;
-      pad.setPointerCapture(e.pointerId);
-      steerFrom(e);
+      wheel.setPointerCapture(e.pointerId);
+      rim.classList.add('held');
+      lastAngle = angleOf(e);
     });
-    pad.addEventListener('pointermove', (e) => { if (e.pointerId === steerPointer) steerFrom(e); });
-    pad.addEventListener('pointerup', release);
-    pad.addEventListener('pointercancel', release);
-    pad.addEventListener('lostpointercapture', release);
-    bindHold('#t-gas', () => handlers.onTouch({ throttle: 1 }), () => handlers.onTouch({ throttle: 0 }));
-    bindHold('#t-brk', () => handlers.onTouch({ brake: 1 }), () => handlers.onTouch({ brake: 0 }));
+    wheel.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== steerPointer) return;
+      const angle = angleOf(e);
+      const delta = ((angle - lastAngle + 540) % 360) - 180;
+      lastAngle = angle;
+      setSteer(turned + delta);
+    });
+    wheel.addEventListener('pointerup', release);
+    wheel.addEventListener('pointercancel', release);
+    wheel.addEventListener('lostpointercapture', release);
+
+    // Pedals are pressure-like: the higher the thumb sits on the pedal, the harder it is pressed.
+    const bindPedal = (id: string, apply: (amount: number) => void) => {
+      const pedal = this.el.querySelector(id) as HTMLElement;
+      let pointer: number | null = null;
+      const press = (e: PointerEvent) => {
+        const box = pedal.getBoundingClientRect();
+        const amount = Math.max(0.3, Math.min(1, 0.3 + ((box.bottom - e.clientY) / (box.height * 0.75)) * 0.7));
+        pedal.style.setProperty('--press', `${Math.round(amount * 100)}%`);
+        apply(amount);
+      };
+      const lift = (e: PointerEvent) => {
+        if (e.pointerId !== pointer) return;
+        pointer = null;
+        pedal.style.setProperty('--press', '0%');
+        apply(0);
+      };
+      pedal.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        pointer = e.pointerId;
+        pedal.setPointerCapture(e.pointerId);
+        press(e);
+      });
+      pedal.addEventListener('pointermove', (e) => { if (e.pointerId === pointer) press(e); });
+      pedal.addEventListener('pointerup', lift);
+      pedal.addEventListener('pointercancel', lift);
+      pedal.addEventListener('lostpointercapture', lift);
+    };
+    bindPedal('#t-gas', (throttle) => handlers.onTouch({ throttle }));
+    bindPedal('#t-brk', (brake) => handlers.onTouch({ brake }));
     bindHold('#t-hb', () => handlers.onTouch({ handbrake: 1 }), () => handlers.onTouch({ handbrake: 0 }));
     this.el.querySelector('#t-shift-up')!.addEventListener('click', handlers.onShiftUp);
     this.el.querySelector('#t-shift-dn')!.addEventListener('click', handlers.onShiftDown);

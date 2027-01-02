@@ -124,7 +124,7 @@ export const SURFACE_GRIP: Record<SurfaceType, { grip: number; rolling: number; 
   tunnel: { grip: 1.02, rolling: 0.98, wetSensitive: false, offroad: false },
   cobble: { grip: 0.86, rolling: 1.25, wetSensitive: true, offroad: false },
   gravel: { grip: 0.66, rolling: 1.85, wetSensitive: true, offroad: true },
-  grass: { grip: 0.56, rolling: 2.35, wetSensitive: true, offroad: true }
+  grass: { grip: 0.68, rolling: 1.7, wetSensitive: true, offroad: true }
 };
 
 function pacejka(slip: number, B: number, C: number, D: number, E: number): number {

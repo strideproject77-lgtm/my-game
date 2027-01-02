@@ -571,6 +571,7 @@ export class WorldStreaming {
           const segmentLength = Math.hypot(dx, dz) + 0.55;
           const segmentYaw = Math.atan2(dx, dz);
           for (const side of [-1, 1]) {
+            if (s.railSide !== undefined && s.railSide !== side) continue;
             dummy.position.set(
               (s.x + next.x) * 0.5 + (s.nx + next.nx) * halfW * 0.5 * side,
               (s.y + next.y) * 0.5 + 0.72,

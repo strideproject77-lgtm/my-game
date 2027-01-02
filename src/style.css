@@ -949,3 +949,28 @@ html, body, #app { overscroll-behavior: none; touch-action: manipulation; }
   .hud-countdown { font-size: 84px; }
   .hud-drift strong { font-size: 26px; }
 }
+
+/* Steering wheel and analog pedals */
+.steer-wheel { width: clamp(124px, 34vw, 168px); aspect-ratio: 1; border-radius: 50%; touch-action: none; }
+.wheel-rim {
+  display: block; position: relative; width: 100%; height: 100%; box-sizing: border-box; border-radius: 50%;
+  border: 14px solid rgba(20, 22, 28, 0.82); box-shadow: 0 0 0 2px rgba(255,255,255,0.45), inset 0 0 0 2px rgba(255,255,255,0.25);
+  transition: transform 0.18s ease-out; pointer-events: none;
+}
+.wheel-rim.held { transition: none; }
+.wheel-rim::before { content: ''; position: absolute; left: 0; right: 0; top: calc(50% - 7px); height: 14px; background: rgba(20,22,28,0.82); }
+.wheel-rim::after { content: ''; position: absolute; left: calc(50% - 7px); top: 50%; bottom: 0; width: 14px; background: rgba(20,22,28,0.82); }
+.wheel-rim b { position: absolute; left: calc(50% - 4px); top: -14px; width: 8px; height: 14px; background: #e63946; }
+.touch-controls .touch-btn.gas, .touch-controls .touch-btn.brk { --press: 0%; }
+.touch-controls .touch-btn.gas { height: 132px; background: linear-gradient(to top, rgba(34,197,94,0.9) var(--press), rgba(34,197,94,0.3) var(--press)); }
+.touch-controls .touch-btn.brk { height: 108px; background: linear-gradient(to top, rgba(230,57,70,0.9) var(--press), rgba(230,57,70,0.3) var(--press)); }
+.touch-controls .touch-btn.gas:active, .touch-controls .touch-btn.brk:active { transform: none; }
+@media (pointer: coarse) { .touch-controls { display: flex; } }
+
+/* Landscape phones: keep the corners free for the wheel and pedals. */
+@media (pointer: coarse) and (max-height: 520px) {
+  .hud-minimap-wrap { display: block; top: 58px; bottom: auto; left: 10px; transform: scale(0.6); transform-origin: top left; }
+  .hud-cluster { top: 52px; bottom: auto; right: 10px; width: 168px; padding: 8px 10px; }
+  .hud-cluster .cluster-metrics, .hud-cluster .cluster-bottom { display: none; }
+  .steer-wheel { width: 136px; }
+}

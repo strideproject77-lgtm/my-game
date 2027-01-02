@@ -2,6 +2,8 @@ import { clamp, lerp } from '../core/math.ts';
 import type { SurfaceType, Vec3 } from '../core/types.ts';
 
 export interface RoadSample {
+  /** Partial barriers: -1 or 1 rails that side only, 0 none. Undefined follows `guardrails`. */
+  railSide?: number;
   x: number;
   y: number;
   z: number;
@@ -127,13 +129,29 @@ function buildRoad(
   return { id, name, closed, width, surface, guardrails, controlPoints, samples, totalLength };
 }
 
+/** Keeps barriers only on the outside of the sharpest bends, leaving the rest open to explore. */
+function railSharpCurves(road: RoadDef): RoadDef {
+  const n = road.samples.length;
+  const span = 5;
+  const bends = road.samples.map((p, i) => {
+    const a = road.samples[(i - span + n) % n];
+    const b = road.samples[(i + span) % n];
+    const turn = Math.abs(Math.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz));
+    const inward = ((a.x + b.x) / 2 - p.x) * p.nx + ((a.z + b.z) / 2 - p.z) * p.nz;
+    return { turn, outer: inward > 0 ? -1 : 1 };
+  });
+  const threshold = bends.map((b) => b.turn).sort((a, b) => a - b)[Math.floor(n * 0.82)];
+  road.samples.forEach((sample, i) => { sample.railSide = bends[i].turn >= threshold ? bends[i].outer : 0; });
+  return road;
+}
+
 /** A 1.8 km sweeping loop through the hills. Keeps the 'city-ring' id the spawn and races use. */
 function buildSunsetHighway(): RoadDef {
-  return buildRoad('city-ring', 'Sunset Highway', true, 17, 'asphalt', true, [
+  return railSharpCurves(buildRoad('city-ring', 'Sunset Highway', true, 17, 'asphalt', true, [
     { x: 0, y: 2, z: 0 }, { x: 150, y: 2, z: 5 }, { x: 290, y: 5, z: 80 }, { x: 320, y: 10, z: 220 },
     { x: 230, y: 13, z: 330 }, { x: 240, y: 9, z: 450 }, { x: 110, y: 5, z: 520 }, { x: -70, y: 3, z: 470 },
     { x: -170, y: 7, z: 360 }, { x: -320, y: 12, z: 300 }, { x: -340, y: 7, z: 140 }, { x: -220, y: 3, z: 20 }
-  ], 22);
+  ], 22));
 }
 
 export interface NearestRoadResult {
@@ -373,7 +391,25 @@ export class RoadNetwork {
       }
     }
 
+    if (best) best.sample = this.projectOnRoad(best.road, best.sampleIndex, x, z);
     return best;
+  }
+
+  /**
+   * Blend toward the neighbouring sample so road height changes as a ramp. Using the nearest
+   * sample alone gives a staircase that kicks the suspension every few metres.
+   */
+  private projectOnRoad(road: RoadDef, index: number, x: number, z: number): RoadSample {
+    const n = road.samples.length;
+    const a = road.samples[index];
+    const ahead = (x - a.x) * a.tx + (z - a.z) * a.tz >= 0 ? 1 : -1;
+    const j = road.closed ? (index + ahead + n) % n : index + ahead;
+    const b = road.samples[j];
+    if (!b) return a;
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const u = clamp(((x - a.x) * dx + (z - a.z) * dz) / Math.max(1e-6, dx * dx + dz * dz), 0, 1);
+    return { ...a, x: a.x + dx * u, y: lerp(a.y, b.y, u), z: a.z + dz * u };
   }
 
   /** Interpolated point along a road by normalized fraction t (0..1) */

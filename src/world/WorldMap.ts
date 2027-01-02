@@ -260,6 +260,19 @@ export class WorldMap {
     const absLat = Math.abs(nearest.signedLateral);
     const safeCenter = halfW - vehicleRadius;
 
+    const railSide = nearest.sample.railSide;
+    if (railSide !== undefined) {
+      // A short stretch of barrier: solid from both faces, open everywhere else.
+      const lateral = nearest.signedLateral * railSide;
+      if (railSide === 0 || lateral <= safeCenter || lateral >= halfW + vehicleRadius) return null;
+      const fromOutside = lateral > halfW;
+      const push = (fromOutside ? 1 : -1) * railSide;
+      return {
+        normal: { x: nearest.sample.nx * push, y: 0, z: nearest.sample.nz * push },
+        penetration: fromOutside ? halfW + vehicleRadius - lateral : lateral - safeCenter
+      };
+    }
+
     // Continuous soft barrier catches cars that cross the visible rail, including during a low-FPS frame.
     if (absLat > safeCenter && absLat < halfW + 30) {
       const side = Math.sign(nearest.signedLateral) || 1;

@@ -12,6 +12,8 @@ export interface DrivetrainOutput {
 export class TransmissionSim {
   private shiftCooldown = 0;
   private clutchBlend = 1;
+  /** Recent throttle, released slowly so a brief lift does not change the shift points. */
+  private demand = 0;
 
   getGearRatio(spec: TransmissionSpec, gear: number): number {
     if (gear === 0) return 0;
@@ -115,6 +117,8 @@ export class TransmissionSim {
       shiftOccurred = true;
     }
 
+    if (autoShift) this.demand = Math.max(throttle, this.demand - dt * 0.3);
+
     // Automatic transmission shifting logic driven by road-speed equivalent RPM (prevents wheelspin gear-hunting!)
     if (autoShift && shiftingTimer <= 0 && this.shiftCooldown <= 0) {
       if (params.allowAutoReverse !== false && Math.abs(forwardSpeedMs) < 0.8 && brake > 0.25 && throttle < 0.1) {
@@ -137,18 +141,22 @@ export class TransmissionSim {
       } else if (gear >= 1) {
         const curTotalRatio = Math.abs(this.getGearRatio(transmission, gear) * transmission.finalDrive);
         const roadRpm = ((Math.max(0, forwardSpeedMs) / Math.max(0.2, wheelRadius)) * curTotalRatio * 30) / Math.PI;
-        const upshiftRpm = engine.redlineRpm * (throttle > 0.65 ? 0.91 : 0.62);
-        const downshiftRpm = engine.redlineRpm * (throttle > 0.65 ? 0.5 : 0.32);
+        const upshiftRpm = engine.redlineRpm * (0.6 + 0.31 * this.demand);
+        const downshiftRpm = engine.redlineRpm * (0.26 + 0.18 * this.demand);
+        // Only kick down if the lower gear would not immediately want to shift back up.
+        const lowerGearRpm = gear > 1
+          ? roadRpm * Math.abs(this.getGearRatio(transmission, gear - 1) / this.getGearRatio(transmission, gear))
+          : 0;
 
-        if (roadRpm >= upshiftRpm && gear < maxGear) {
+        if (roadRpm >= upshiftRpm && gear < maxGear && (throttle > 0.1 || roadRpm > engine.redlineRpm * 0.93)) {
           gear += 1;
           shiftingTimer = transmission.shiftTimeSec;
-          this.shiftCooldown = 0.42;
+          this.shiftCooldown = 0.9;
           shiftOccurred = true;
-        } else if (roadRpm <= downshiftRpm && gear > 1 && forwardSpeedMs > 2.5) {
+        } else if (roadRpm <= downshiftRpm && gear > 1 && forwardSpeedMs > 2.5 && lowerGearRpm < upshiftRpm * 0.92) {
           gear -= 1;
           shiftingTimer = transmission.shiftTimeSec * 0.9;
-          this.shiftCooldown = 0.48;
+          this.shiftCooldown = 0.9;
           shiftOccurred = true;
         }
       }

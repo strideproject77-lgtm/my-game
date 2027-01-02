@@ -762,7 +762,7 @@ export class VehiclePhysics {
       const anchorOffset = quatRotateVec(s.quaternion, this.wheelLocalAnchors[i]);
       const ground = world.sampleGround(s.position.x + anchorOffset.x, s.position.z + anchorOffset.z);
       supportHeights.push(
-        ground.height - anchorOffset.y + radius + rest * 0.56
+        ground.height - anchorOffset.y + radius + rest * 0.3
       );
     }
     supportHeights.sort((a, b) => b - a);
