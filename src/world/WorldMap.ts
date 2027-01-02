@@ -1,3 +1,4 @@
+import { sampleKazeHeightfield } from './Heightfield.ts';
 import { clamp, hash2D, lerp, smoothstep } from '../core/math.ts';
 import type { BuildingCollider, SurfaceType, Vec3, WorldLandmark } from '../core/types.ts';
 import { RoadNetwork } from './RoadNetwork.ts';
@@ -46,50 +47,9 @@ export class WorldMap {
     this.indexColliders();
   }
 
-  /** Base natural heightfield before road blending */
+  /** Base natural heightfield before road blending. Shared with the terrain renderer and physics. */
   public sampleRawTerrain(x: number, z: number): number {
-    if (this.roadNetwork.area === 'highway') {
-      const rise = smoothstep(340, 700, Math.hypot(x, z - 260));
-      const rolling = Math.sin(x * 0.019) * Math.cos(z * 0.016) * 6 + Math.sin(x * 0.043 + 1.3) * Math.sin(z * 0.037) * 2;
-      return 4 + rolling + rise * (48 + Math.sin(x * 0.011) * Math.cos(z * 0.013) * 26);
-    }
-    // Low flat basin around city & circuit
-    const cityDist = Math.hypot(x - 10, z - 170);
-    const cityFlat = smoothstep(230, 560, cityDist);
-
-    // Mount Kaze northern massif peaking behind touge pass
-    const mtnDist = Math.hypot(x + 60, z + 380);
-    const mountKaze = Math.max(0, 1 - mtnDist / 480) ** 1.75 * 110;
-
-    // Gentle western Hinoki hills
-    const westDist = Math.hypot(x + 560, z - 360);
-    const westHills = Math.max(0, 1 - westDist / 420) ** 1.5 * 44;
-
-    // Coastal dropoff beyond r > 860m into Tokyo-inspired bay
-    const coastDist = Math.hypot(x * 0.94, z * 0.9);
-    const bayDrop = smoothstep(820, 1080, coastDist) * -10.5;
-
-    // Smooth undulating hills outside flat zones
-    const wave =
-      Math.sin(x * 0.0085) * Math.cos(z * 0.008) * 14 +
-      Math.sin(x * 0.021 + 1.2) * Math.sin(z * 0.019) * 4.5;
-
-    const base = 1.6 + wave * cityFlat * 0.6 + mountKaze + westHills + bayDrop;
-
-    // Flatten east racing circuit pad
-    const inCircuitX = smoothstep(280, 340, x) * (1 - smoothstep(660, 720, x));
-    const inCircuitZ = smoothstep(10, 60, z) * (1 - smoothstep(430, 480, z));
-    const circuitPad = inCircuitX * inCircuitZ;
-
-    // Flatten drag strip harbor pad
-    const inDragX = smoothstep(-50, -10, x) * (1 - smoothstep(50, 90, x));
-    const inDragZ = smoothstep(320, 370, z) * (1 - smoothstep(980, 1060, z));
-    const dragPad = inDragX * inDragZ;
-
-    let h = lerp(base, 2.0, Math.max(circuitPad * 0.92, dragPad * 0.95));
-    // Ensure city hub stays neatly around y=2.0
-    h = lerp(2.0, h, smoothstep(170, 300, Math.hypot(x - 10, z - 170)));
-    return h;
+    return sampleKazeHeightfield(x, z, this.roadNetwork.area);
   }
 
   /** Ground elevation with seamless road carving & embankments */
