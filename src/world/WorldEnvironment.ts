@@ -200,7 +200,8 @@ export class WorldEnvironment {
     const shrubMat = createFoliageMaterial('bush');
     this.ownedMaterials.push(shrubMat);
     this.addInstances(this.geometry(createCrownGeometry('bush', 7)), shrubMat, matrices);
-    this.buildGrassTufts(world);
+    // The highway area draws its grass with the moving GrassField instead.
+    if (world.roadNetwork.area === 'full') this.buildGrassTufts(world);
     this.stats.shrubs = matrices.length;
   }
 

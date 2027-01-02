@@ -37,6 +37,7 @@ import { TrafficAI } from '../world/TrafficAI.ts';
 import { WeatherSystem } from '../world/WeatherSystem.ts';
 import { WorldMap } from '../world/WorldMap.ts';
 import { WorldEnvironment } from '../world/WorldEnvironment.ts';
+import { GrassField } from '../world/GrassField.ts';
 import { WorldStreaming } from '../world/WorldStreaming.ts';
 
 interface AIRacer {
@@ -65,6 +66,7 @@ export class GameEngine {
   public readonly worldCollider: WorldCollider;
   public readonly worldStreaming: WorldStreaming;
   public readonly worldEnvironment: WorldEnvironment;
+  private readonly grass: GrassField;
   public readonly traffic: TrafficAI;
   public readonly renderer: GameRenderer;
   public readonly cameraSystem: CameraSystem;
@@ -116,6 +118,7 @@ export class GameEngine {
     this.renderer = new GameRenderer(container, this.save.graphics);
     this.worldStreaming = new WorldStreaming(this.worldMap);
     this.worldEnvironment = new WorldEnvironment(this.worldMap);
+    this.grass = new GrassField(this.worldMap, (x, z) => this.worldStreaming.terrainHeightAt(x, z));
     this.traffic = new TrafficAI(this.roadNetwork, this.save.graphics.dynamicTraffic ? 24 : 0);
     this.cameraSystem = new CameraSystem();
     this.particles = new ParticleSystem();
@@ -127,6 +130,7 @@ export class GameEngine {
 
     this.renderer.scene.add(this.worldStreaming.group);
     this.renderer.scene.add(this.worldEnvironment.group);
+    this.renderer.scene.add(this.grass.mesh);
     this.renderer.scene.add(this.traffic.group);
     this.renderer.scene.add(this.aiGroup);
     this.renderer.scene.add(this.remoteGroup);
@@ -591,6 +595,9 @@ export class GameEngine {
     this.renderer.updateLighting(lighting, this.playerPhysics.state.position);
     this.worldStreaming.updateEnvironment(this.weather.wetness, lighting.nightFactor);
     this.roadSurfaceEffects.update(this.playerPhysics.state, rawDt, this.weather.wetness);
+    const preset = this.save.graphics.preset;
+    this.grass.setRadius(preset === 'low' ? 0 : preset === 'medium' ? 40 : 55);
+    this.grass.update(this.playerPhysics.state.position.x, this.playerPhysics.state.position.z, rawDt);
     this.particles.update(this.playerPhysics.state, this.save.graphics.weatherEffects ? this.weather.rainIntensity : 0, rawDt, this.weather.wetness);
     this.cameraSystem.update(
       this.renderer.camera,
@@ -682,6 +689,7 @@ export class GameEngine {
     this.audio.dispose();
     this.roadSurfaceEffects.dispose();
     this.worldEnvironment.dispose();
+    this.grass.dispose();
     this.input.dispose();
     this.renderer.dispose();
     disposePBRTextureCache();

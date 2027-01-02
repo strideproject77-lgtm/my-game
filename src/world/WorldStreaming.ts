@@ -5,6 +5,7 @@ import { hash2D } from '../core/math.ts';
 import type { RaceDefinition } from '../core/types.ts';
 import { RoadDef } from './RoadNetwork.ts';
 import { WATER_LEVEL, WORLD_HALF_SIZE, WorldMap } from './WorldMap.ts';
+import { createSplatTerrainMaterial } from './TerrainSplat.ts';
 
 function makeAsphaltTexture(isCircuit: boolean, isGravel: boolean): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -309,6 +310,8 @@ export class WorldStreaming {
   public readonly checkpointGroup = new THREE.Group();
 
   private waterMesh: THREE.Mesh;
+  private terrainHeights: Float32Array = new Float32Array(0);
+  private terrainStep = 1;
   private checkpointRingMat: THREE.MeshBasicMaterial;
   private activeCheckpoints: THREE.Mesh[] = [];
   private readonly facadeMaterials: THREE.MeshStandardMaterial[] = [];
@@ -384,6 +387,9 @@ export class WorldStreaming {
     terrainGeo.setAttribute('uv2', new THREE.BufferAttribute(uv.slice(), 2));
     terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     terrainGeo.computeVertexNormals();
+    this.terrainStep = terrainSize / segs;
+    this.terrainHeights = new Float32Array(posAttr.count);
+    for (let i = 0; i < posAttr.count; i++) this.terrainHeights[i] = posAttr.getY(i);
 
     const terrainMaterials = [
       applyPBRMaps(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0.0 }), 'grass', { normalScale: 0.72, aoIntensity: 0.82 }),
@@ -397,8 +403,9 @@ export class WorldStreaming {
       terrainMaterials[0].metalnessMap = null;
     }
 
+    const splat = worldMap.roadNetwork.area === 'highway';
     const sourceIndex = terrainGeo.getIndex();
-    if (sourceIndex) {
+    if (sourceIndex && !splat) {
       const batches: number[][] = [[], [], []];
       for (let i = 0; i < sourceIndex.count; i += 3) {
         const a = sourceIndex.getX(i);
@@ -435,7 +442,15 @@ export class WorldStreaming {
       }
       terrainGeo.setIndex(merged);
     }
-    const terrain = new THREE.Mesh(terrainGeo, terrainMaterials);
+    if (splat) {
+      const edge = new Float32Array(posAttr.count);
+      for (let i = 0; i < posAttr.count; i++) {
+        const nearest = worldMap.roadNetwork.findNearestRoad(posAttr.getX(i), posAttr.getZ(i), 40);
+        edge[i] = nearest ? Math.abs(nearest.signedLateral) - nearest.road.width * 0.5 : 40;
+      }
+      terrainGeo.setAttribute('aRoad', new THREE.BufferAttribute(edge, 1));
+    }
+    const terrain = new THREE.Mesh(terrainGeo, splat ? createSplatTerrainMaterial() : terrainMaterials);
     terrain.receiveShadow = true;
     this.group.add(terrain);
 
@@ -862,6 +877,20 @@ export class WorldStreaming {
       opacity: 0.65
     });
     this.group.add(this.checkpointGroup);
+  }
+
+  /** Height of the rendered terrain mesh (same triangle split as the plane geometry). */
+  public terrainHeightAt(x: number, z: number): number {
+    const row = Math.round(Math.sqrt(this.terrainHeights.length));
+    const fx = THREE.MathUtils.clamp((x + WORLD_HALF_SIZE) / this.terrainStep, 0, row - 1.001);
+    const fz = THREE.MathUtils.clamp((z + WORLD_HALF_SIZE) / this.terrainStep, 0, row - 1.001);
+    const i = Math.floor(fx);
+    const u = fx - i;
+    const v = fz - Math.floor(fz);
+    const k = Math.floor(fz) * row + i;
+    const h = this.terrainHeights;
+    if (u + v <= 1) return h[k] + (h[k + 1] - h[k]) * u + (h[k + row] - h[k]) * v;
+    return h[k + row + 1] + (h[k + row] - h[k + row + 1]) * (1 - u) + (h[k + 1] - h[k + row + 1]) * (1 - v);
   }
 
   public updateEnvironment(wetness: number, nightFactor: number): void {
