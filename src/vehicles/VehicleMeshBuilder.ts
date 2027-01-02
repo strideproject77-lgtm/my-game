@@ -19,6 +19,8 @@ export interface VehicleRig {
   headLightRight?: THREE.SpotLight;
   steeringWheelMesh: THREE.Object3D;
   underglowLight?: THREE.PointLight;
+  /** Fake volumetric headlight cones (player car only), opacity driven at night. */
+  headlightCones?: THREE.Mesh[];
   contactShadow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   suspensionSprings: THREE.Mesh[];
   suspensionBodies: THREE.Mesh[];
@@ -166,8 +168,8 @@ function buildSupercarBody(
       wheelY,
       frontRadius: d.frontWheelRadius,
       rearRadius: d.rearWheelRadius,
-      profile: spec.id === 'valiant-mustang-gt' ? 'muscle' :
-        spec.id === 'bavaria-m4-cs' ? 'sport-sedan' : 'mid-engine'
+      profile: spec.id === 'valiant-mustang-gt' || spec.bodyStyle === 'muscle' ? 'muscle' :
+        spec.id === 'bavaria-m4-cs' || spec.bodyStyle === 'sedan' ? 'sport-sedan' : 'mid-engine'
     },
     { spoiler: visual.spoilerStyle, stripe: visual.liveryStyle !== 'none' }
   );
@@ -211,6 +213,7 @@ export function buildVehicleRig(
   const paintParams = getPaintMaterialParams(visual.paintFinish);
   const bodyMat = applyPBRMaps(new THREE.MeshPhysicalMaterial({
     color: visual.paintColor,
+    envMapIntensity: 1.25,
     ...paintParams
   }), 'paint', { normalScale: 0.16, aoIntensity: 0.52 });
   const carbonMat = applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0x16181c, metalness: 0.45, roughness: 0.28 }), 'carbon-fiber', { normalScale: 0.36 });
@@ -218,11 +221,14 @@ export function buildVehicleRig(
   const chromeMat = applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0xd9dde2, metalness: 0.94, roughness: 0.14 }), 'chrome', { normalScale: 0.12 });
   const glassMat = new THREE.MeshPhysicalMaterial({
     color: 0x0b111a,
-    metalness: 0.1,
-    roughness: 0.06,
+    metalness: 0.0,
+    roughness: 0.05,
     transparent: true,
-    opacity: 0.52 + visual.windowTint * 0.44,
-    clearcoat: 1.0
+    opacity: 0.5 + visual.windowTint * 0.46,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    envMapIntensity: 1.7,
+    reflectivity: 0.9
   });
   const liveryMat = new THREE.MeshPhysicalMaterial({
     color: visual.liveryColor,
@@ -262,6 +268,9 @@ export function buildVehicleRig(
   const bodyW = d.width * (isWide ? 1.04 : 0.96);
 
   const isSporty = spec.bodyStyle === 'coupe' || isHyper;
+  // Muscle cars and sport sedans also get the sculpted lofted body (with their
+  // own shape profiles) instead of the slab-sided box build.
+  const useSculpted = isSporty || spec.bodyStyle === 'muscle' || spec.bodyStyle === 'sedan';
   const lowerH = d.height * (isSuv ? 0.42 : 0.36);
   // Sculpted upper cabin greenhouse
   const cabinLen = d.length * (isSuv ? 0.64 : isHyper ? 0.44 : spec.bodyStyle === 'sedan' ? 0.56 : 0.48);
@@ -269,7 +278,7 @@ export function buildVehicleRig(
   const cabinH = d.height * (isSuv ? 0.48 : 0.42);
   const cabinZ = isSuv ? -d.length * 0.1 : isHyper ? d.length * 0.02 : -d.length * 0.05;
 
-  if (!isSporty) {
+  if (!useSculpted) {
     // Lower main chassis tub
     const lowerGeo = new THREE.BoxGeometry(bodyW, lowerH, d.length * 0.94);
     const lower = new THREE.Mesh(lowerGeo, bodyMat);
@@ -338,7 +347,7 @@ export function buildVehicleRig(
     bodyGroup.add(seatBack);
   }
 
-  if (isSporty) {
+  if (useSculpted) {
     buildSupercarBody(bodyGroup, spec, visual, {
       paint: bodyMat,
       glass: glassMat,
@@ -571,6 +580,7 @@ export function buildVehicleRig(
   // Real dynamic headlight spotlights (for player car)
   let headLightLeft: THREE.SpotLight | undefined;
   let headLightRight: THREE.SpotLight | undefined;
+  let headlightCones: THREE.Mesh[] | undefined;
   if (withSpotlights) {
     headLightLeft = new THREE.SpotLight(headlightHex, 14, 85, Math.PI * 0.24, 0.45, 1.3);
     headLightLeft.position.set(-bodyW * 0.32, baseY + 0.12, d.length * 0.48);
@@ -581,6 +591,32 @@ export function buildVehicleRig(
     headLightRight.position.set(bodyW * 0.32, baseY + 0.12, d.length * 0.48);
     headLightRight.target.position.set(bodyW * 0.25, -0.8, 32);
     bodyGroup.add(headLightRight, headLightRight.target);
+
+    // Volumetric-looking beam cones: additive, depth-write off, apex at each
+    // lamp widening to the lit patch. Opacity is faded in by nightFactor.
+    headlightCones = [];
+    const coneGeo = new THREE.ConeGeometry(3.4, 26, 20, 1, true);
+    coneGeo.rotateX(-Math.PI * 0.5); // apex toward -Z (at the lamp), base forward
+    coneGeo.translate(0, 0, 13);
+    for (const sx of [-1, 1]) {
+      const coneMat = new THREE.MeshBasicMaterial({
+        color: headlightHex,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        fog: false
+      });
+      const cone = new THREE.Mesh(coneGeo, coneMat);
+      cone.position.set(sx * bodyW * 0.32, baseY + 0.12, d.length * 0.48);
+      cone.rotation.x = 0.055;
+      cone.renderOrder = 6;
+      cone.frustumCulled = false;
+      cone.userData.keep = true; // survive the GLB body swap in CarModel
+      bodyGroup.add(cone);
+      headlightCones.push(cone);
+    }
   }
 
   // Optional neon underglow
@@ -683,6 +719,7 @@ export function buildVehicleRig(
     headLightRight,
     steeringWheelMesh,
     underglowLight,
+    headlightCones,
     contactShadow,
     suspensionSprings,
     suspensionBodies,
@@ -764,6 +801,13 @@ export function syncVehicleRig(
   if (rig.headLightLeft && rig.headLightRight) {
     rig.headLightLeft.intensity = beamIntensity;
     rig.headLightRight.intensity = beamIntensity;
+  }
+  if (rig.headlightCones) {
+    const coneOpacity = state.lightsOn ? (state.highBeams ? 0.1 : 0.062) * (0.2 + nightFactor) : 0;
+    for (const cone of rig.headlightCones) {
+      (cone.material as THREE.MeshBasicMaterial).opacity = coneOpacity;
+      cone.visible = coneOpacity > 0.004;
+    }
   }
 
   rig.brakeLightsMat.emissiveIntensity = state.brakeLightsOn ? 3.8 : state.lightsOn ? 0.9 : 0.08;

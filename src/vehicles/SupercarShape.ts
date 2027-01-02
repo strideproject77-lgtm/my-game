@@ -244,6 +244,9 @@ export function buildSupercarShape(d: SupercarDimensions, options: SupercarOptio
   decal('trim', 0.385, 0.468, 6, 0.55, 0.72);
   decal('trim', -0.17, -0.06, 2, 0.15, 0.9, 0.012); // side intake
   decal('trim', -0.16, -0.075, 3, 0.0, 0.75, 0.012);
+  decal('trim', 0.02, 0.09, 4, 0.72, 0.88, 0.014); // flush door handle
+  decal('headlight', 0.29, 0.325, 4, 0.1, 0.45, 0.014); // amber side indicator
+  decal('trim', -0.13, -0.1, 5, 0.25, 0.6, 0.01); // rear quarter crease shadow gap
   decal('carbon', -0.12, 0.14, 2, 0.0, 0.22, 0.014); // side skirt
   decal('trim', 0.31, 0.375, 7, 0.3, 0.6); // bonnet vents
   if (options.stripe) decal('livery', -0.5, -0.3, 8, 0.35, 0.8, 0.01);
