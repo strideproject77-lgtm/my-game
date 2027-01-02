@@ -122,7 +122,7 @@ export class WorldEnvironment {
     const cedar: THREE.Matrix4[] = [];
     const colliders: BuildingCollider[] = [];
     const dummy = new THREE.Object3D();
-    for (let i = 0; i < 1120; i++) {
+    for (let i = 0; i < 3000; i++) {
       const x = (hash2D(i, 121) - 0.5) * 2040;
       const z = (hash2D(i, 122) - 0.5) * 2040;
       const ground = world.sampleHeight(x, z);
@@ -169,7 +169,7 @@ export class WorldEnvironment {
   private buildUnderstory(world: WorldMap): void {
     const matrices: THREE.Matrix4[] = [];
     const dummy = new THREE.Object3D();
-    for (let i = 0; i < 760; i++) {
+    for (let i = 0; i < 2000; i++) {
       const x = (hash2D(i, 81) - 0.5) * 2050;
       const z = (hash2D(i, 82) - 0.5) * 2050;
       const ground = world.sampleHeight(x, z);

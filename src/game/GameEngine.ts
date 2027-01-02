@@ -109,9 +109,9 @@ export class GameEngine {
     this.save = loadSaveData();
     this.roadNetwork = new RoadNetwork();
     this.worldMap = new WorldMap(this.roadNetwork);
-    this.weather = new WeatherSystem(12, this.save.weather);
-    // Kaze Horizon opens in bright midday and keeps the daylight scene stable.
-    this.save.timeOfDayHours = 12;
+    this.weather = new WeatherSystem(16.4, this.save.weather);
+    // Kaze Horizon opens in warm late-afternoon light, which gives long shadows and depth.
+    this.save.timeOfDayHours = 16.4;
     this.worldCollider = new WorldCollider(this.worldMap, this.weather);
     this.renderer = new GameRenderer(container, this.save.graphics);
     this.worldStreaming = new WorldStreaming(this.worldMap);

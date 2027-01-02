@@ -653,3 +653,6 @@ html, body, #app { overscroll-behavior: none; touch-action: manipulation; }
   letter-spacing: .08em;
   font-variant-numeric: tabular-nums;
 }
+
+/* Gentle colour grade and vignette over the 3D view (cheap enough for phones). */
+#viewport canvas { filter: saturate(1.14) contrast(1.06); }

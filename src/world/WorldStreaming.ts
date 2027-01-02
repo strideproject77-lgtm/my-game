@@ -107,31 +107,52 @@ function makeAsphaltTexture(isCircuit: boolean, isGravel: boolean): THREE.Canvas
   return tex;
 }
 
-function makeBuildingWindowTexture(accentHex: string): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#181e2a';
-  ctx.fillRect(0, 0, 256, 512);
-
-  for (let y = 12; y < 498; y += 22) {
-    for (let x = 10; x < 246; x += 24) {
-      const lit = Math.random();
-      if (lit > 0.34) {
-        ctx.fillStyle = lit > 0.88 ? accentHex : lit > 0.65 ? '#ffe7a8' : '#7ec8e3';
-        ctx.fillRect(x, y, 16, 12);
-      } else {
-        ctx.fillStyle = '#0e131c';
-        ctx.fillRect(x, y, 16, 12);
+/** Curtain-wall facade: sky-reflecting glass, slim mullions, floor slabs and the odd drawn blind. */
+function makeFacadeTexture(tint: number): { color: THREE.CanvasTexture; glow: THREE.CanvasTexture } {
+  const make = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 1024;
+    return canvas;
+  };
+  const colorCanvas = make();
+  const glowCanvas = make();
+  const ctx = colorCanvas.getContext('2d')!;
+  const glow = glowCanvas.getContext('2d')!;
+  const hue = [208, 195, 28, 215][tint % 4];
+  const sat = tint % 4 === 2 ? 14 : 24;
+  ctx.fillStyle = `hsl(${hue}, 8%, 62%)`;
+  ctx.fillRect(0, 0, 512, 1024);
+  glow.fillStyle = '#000';
+  glow.fillRect(0, 0, 512, 1024);
+  for (let floor = 0; floor < 20; floor++) {
+    const y = floor * 51.2;
+    for (let col = 0; col < 8; col++) {
+      const x = col * 64;
+      const light = 26 + (1 - floor / 20) * 22 + hash2D(col + tint * 11, floor) * 9;
+      const pane = ctx.createLinearGradient(x, y, x + 64, y + 40);
+      pane.addColorStop(0, `hsl(${hue}, ${sat}%, ${light + 9}%)`);
+      pane.addColorStop(1, `hsl(${hue}, ${sat}%, ${light - 7}%)`);
+      ctx.fillStyle = pane;
+      ctx.fillRect(x + 3, y + 10, 58, 39);
+      const roll = hash2D(col * 7 + tint, floor * 13);
+      if (roll > 0.82) {
+        ctx.fillStyle = 'rgba(232, 224, 205, 0.55)';
+        ctx.fillRect(x + 3, y + 10, 58, 8 + roll * 14);
+      }
+      if (roll < 0.14) {
+        glow.fillStyle = '#ffd9a0';
+        glow.fillRect(x + 3, y + 10, 58, 39);
       }
     }
   }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  const finish = (canvas: HTMLCanvasElement) => {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    return tex;
+  };
+  return { color: finish(colorCanvas), glow: finish(glowCanvas) };
 }
 
 function buildRoadRibbon(road: RoadDef, material: THREE.Material): THREE.Mesh {
@@ -517,7 +538,7 @@ export class WorldStreaming {
     }
 
     // 4. Buildings (neon Tokyo towers, warehouses, traditional timber houses, garage HQ)
-    const texCache = new Map<string, THREE.CanvasTexture>();
+    const texCache = new Map<number, ReturnType<typeof makeFacadeTexture>>();
     const woodMat = applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.9 }), 'wood', { normalScale: 0.64 });
     const roofTileMat = applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0x2c323b, roughness: 0.72 }), 'roof-tile', { normalScale: 0.7 });
     const warehouseMat = applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0x4b5563, metalness: 0.45, roughness: 0.55 }), 'concrete', { normalScale: 0.5 });
@@ -594,14 +615,14 @@ export class WorldStreaming {
         this.neonMaterials.push(signMat);
         add(new THREE.BoxGeometry(b.w * 0.78, 0.68, 0.3), signMat, 0, b.h - 1.0, -b.d * 0.52);
       } else {
-        let winTex = texCache.get(b.accentColor);
-        if (!winTex) {
-          winTex = makeBuildingWindowTexture(b.accentColor);
-          texCache.set(b.accentColor, winTex);
+        let facade = texCache.get(seed % 4);
+        if (!facade) {
+          facade = makeFacadeTexture(seed % 4);
+          texCache.set(seed % 4, facade);
         }
         const bMat = new THREE.MeshStandardMaterial({
-          map: winTex, emissiveMap: winTex, emissive: new THREE.Color(0xffffff),
-          emissiveIntensity: 0.26, roughness: 0.36, metalness: 0.45
+          map: facade.color, emissiveMap: facade.glow, emissive: new THREE.Color(0xffffff),
+          emissiveIntensity: 0.35, roughness: 0.16, metalness: 0.55
         });
         // Tapered podium + offset upper volumes break the repeated cuboid skyline.
         const podiumH = b.h * (0.12 + (variation % 3) * 0.025);
@@ -626,8 +647,7 @@ export class WorldStreaming {
           const x = -towerW * 0.44 + fin * towerW * 0.88 / Math.max(1, finCount - 1);
           add(new THREE.BoxGeometry(0.16, b.h * 0.88, 0.22), carbonMat, x, b.h * 0.56, towerD * 0.51);
         }
-        const crownMat = new THREE.MeshStandardMaterial({ color: b.accentColor, emissive: b.accentColor, emissiveIntensity: 1.15 });
-        this.neonMaterials.push(crownMat);
+        const crownMat = satinMetal;
         add(new THREE.BoxGeometry(towerW * (0.55 + variation * 0.035), 0.5 + variation * 0.08, towerD * 0.55), crownMat, 0, b.h + 0.22, 0);
         const roofUnit = add(new THREE.BoxGeometry(towerW * 0.28, 0.7, towerD * 0.24), warehouseMat, towerW * 0.2, b.h + 0.55, -towerD * 0.12);
         roofUnit.rotation.y = variation * 0.12;

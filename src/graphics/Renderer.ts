@@ -29,7 +29,7 @@ export class GameRenderer {
       powerPreference: 'high-performance'
     });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.3;
     this.renderer.shadowMap.enabled = settings.shadows;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -132,6 +132,7 @@ export class GameRenderer {
     this.skyDome = new THREE.Mesh(skyGeo, skyMat);
     this.skyDome.frustumCulled = false;
     this.scene.add(this.skyDome);
+    this.addMountains();
 
     this.hemiLight = new THREE.HemisphereLight(0xa8ccf0, 0x3d4039, 0.85);
     this.scene.add(this.hemiLight);
@@ -151,6 +152,38 @@ export class GameRenderer {
 
     this.applyQuality(settings);
     this.resize();
+  }
+
+  /** Two hazy mountain ridges on the horizon; they travel with the sky so they are never reached. */
+  private addMountains(): void {
+    this.skyDome.renderOrder = -2;
+    const ridge = (radius: number, height: number, seed: number, foot: number, peak: number) => {
+      const segments = 360;
+      const geometry = new THREE.CylinderGeometry(radius, radius, 1, segments, 6, true);
+      const position = geometry.getAttribute('position');
+      const colors = new Float32Array(position.count * 3);
+      const low = new THREE.Color(foot);
+      const high = new THREE.Color(peak);
+      const color = new THREE.Color();
+      for (let i = 0; i < position.count; i++) {
+        const x = position.getX(i);
+        const z = position.getZ(i);
+        const a = Math.atan2(z, x);
+        const t = position.getY(i) + 0.5;
+        const shape = 0.5 + 0.24 * Math.sin(a * 5 + seed) + 0.14 * Math.sin(a * 13 + seed * 2)
+          + 0.08 * Math.sin(a * 31 + seed * 3) + 0.04 * Math.sin(a * 67 + seed);
+        position.setY(i, -40 + t * (40 + height * shape));
+        color.lerpColors(low, high, Math.min(1, t * shape * 1.5));
+        colors.set([color.r, color.g, color.b], i * 3);
+      }
+      geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false }));
+      mesh.renderOrder = -1;
+      mesh.frustumCulled = false;
+      this.skyDome.add(mesh);
+    };
+    ridge(1750, 330, 1.7, 0xa9bccd, 0x7f97b4);
+    ridge(1600, 190, 4.2, 0x8a9ea2, 0x546b68);
   }
 
   public applyQuality(settings: GraphicsSettings): void {
@@ -191,7 +224,7 @@ export class GameRenderer {
     // Keep image exposure and reflection fill stable while sun/sky colors transition.
     // The previous large environment-intensity swing made the whole scene pulse dark/light.
     this.scene.environmentIntensity = 0.56;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.3;
     this.fog.density = lighting.fogDensity;
 
     this.hemiLight.color.setHex(lighting.hemiSkyColor);
