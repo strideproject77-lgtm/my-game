@@ -86,13 +86,14 @@ export class WorldEnvironment {
     const matrices: THREE.Matrix4[] = [];
     const colliders: BuildingCollider[] = [];
     const dummy = new THREE.Object3D();
-    for (let i = 0; i < 420; i++) {
-      const x = (hash2D(i, 71) - 0.5) * 2050;
-      const z = (hash2D(i, 72) - 0.5) * 2050;
+    for (let i = 0; i < (world.roadNetwork.area === 'highway' ? 160 : 420); i++) {
+      const span = world.roadNetwork.area === 'highway' ? 1100 : 2050;
+      const x = (hash2D(i, 71) - 0.5) * span;
+      const z = (hash2D(i, 72) - 0.5) * span + (span === 1100 ? 260 : 0);
       const ground = world.sampleHeight(x, z);
       if (ground.height < -0.2) continue;
       if (world.roadNetwork.findNearestRoad(x, z, 24)) continue;
-      if (Math.hypot(x - 10, z - 165) < 260) continue;
+      if (world.roadNetwork.area === 'full' && Math.hypot(x - 10, z - 165) < 260) continue;
       if (world.getCollidersNear(x, z, 10).length) continue;
       const scale = 0.65 + hash2D(i, 73) * 2.4;
       matrices.push(this.makeTransform(
@@ -111,7 +112,7 @@ export class WorldEnvironment {
     world.registerEnvironmentColliders(colliders);
 
     const rockGeo = this.geometry(createRockGeometry({ seed: 71, detail: 3, roughness: 0.29, overhang: 0.2 }));
-    const rockMat = this.material(0x77766e, 0.98, 0.01, 'rock');
+    const rockMat = this.material(world.roadNetwork.area === 'highway' ? 0xd6d2c6 : 0x77766e, 0.98, 0.01, 'rock');
     this.addInstances(rockGeo, rockMat, matrices);
     this.stats.rocks = matrices.length;
   }
@@ -122,14 +123,23 @@ export class WorldEnvironment {
     const cedar: THREE.Matrix4[] = [];
     const colliders: BuildingCollider[] = [];
     const dummy = new THREE.Object3D();
-    for (let i = 0; i < 3000; i++) {
-      const x = (hash2D(i, 121) - 0.5) * 2040;
-      const z = (hash2D(i, 122) - 0.5) * 2040;
+    for (let i = 0; i < (world.roadNetwork.area === 'highway' ? 2300 : 3000); i++) {
+      const span = world.roadNetwork.area === 'highway' ? 1100 : 2040;
+      let x = (hash2D(i, 121) - 0.5) * span;
+      let z = (hash2D(i, 122) - 0.5) * span + (span === 1100 ? 260 : 0);
+      if (span === 1100 && i % 2 === 0) {
+        // Half of the trees form a forest belt the driver passes closely.
+        const samples = world.roadNetwork.roads[0].samples;
+        const s = samples[Math.floor(hash2D(i, 129) * samples.length)];
+        const offset = (17 + hash2D(i, 130) ** 1.6 * 70) * (hash2D(i, 131) > 0.5 ? 1 : -1);
+        x = s.x + s.nx * offset;
+        z = s.z + s.nz * offset;
+      }
       const ground = world.sampleHeight(x, z);
       if (ground.surface !== 'grass' || ground.height < 2) continue;
-      if (world.roadNetwork.findNearestRoad(x, z, 18)) continue;
-      if (Math.hypot(x - 10, z - 165) < 245) continue;
-      if (world.getCollidersNear(x, z, 12).length) continue;
+      if (world.roadNetwork.findNearestRoad(x, z, world.roadNetwork.area === 'highway' ? 13 : 18)) continue;
+      if (world.roadNetwork.area === 'full' && Math.hypot(x - 10, z - 165) < 245) continue;
+      if (world.roadNetwork.area === 'full' && world.getCollidersNear(x, z, 12).length) continue;
       const height = 5.5 + hash2D(i, 123) * 11.5;
       const scale = height / 10;
       const yaw = hash2D(i, 124) * Math.PI * 2;
@@ -170,13 +180,14 @@ export class WorldEnvironment {
     const matrices: THREE.Matrix4[] = [];
     const dummy = new THREE.Object3D();
     for (let i = 0; i < 2000; i++) {
-      const x = (hash2D(i, 81) - 0.5) * 2050;
-      const z = (hash2D(i, 82) - 0.5) * 2050;
+      const span = world.roadNetwork.area === 'highway' ? 1100 : 2050;
+      const x = (hash2D(i, 81) - 0.5) * span;
+      const z = (hash2D(i, 82) - 0.5) * span + (span === 1100 ? 260 : 0);
       const ground = world.sampleHeight(x, z);
       if (ground.surface !== 'grass' || ground.height < 0) continue;
       if (world.roadNetwork.findNearestRoad(x, z, 13)) continue;
-      if (Math.hypot(x - 10, z - 165) < 230) continue;
-      if (world.getCollidersNear(x, z, 7).length) continue;
+      if (world.roadNetwork.area === 'full' && Math.hypot(x - 10, z - 165) < 230) continue;
+      if (world.roadNetwork.area === 'full' && world.getCollidersNear(x, z, 7).length) continue;
       const scale = 0.42 + hash2D(i, 83) * 0.9;
       matrices.push(this.makeTransform(
         dummy, x, ground.height + scale * 0.48, z,

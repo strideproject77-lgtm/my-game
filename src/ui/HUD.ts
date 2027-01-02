@@ -51,7 +51,7 @@ export class HUD {
         <div class="hud-info-strip">
           <div class="hud-brand">KAZE <span>HORIZON</span></div>
           <div class="hud-meta">
-            <span id="hud-district">Shinjuku Neon District</span>
+            <span id="hud-district">Sunset Highway</span>
             <span class="sep">·</span>
             <span id="hud-clock">16:30 CLEAR</span>
             <span class="sep">·</span>

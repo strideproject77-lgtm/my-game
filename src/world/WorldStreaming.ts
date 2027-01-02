@@ -99,10 +99,19 @@ function makeAsphaltTexture(isCircuit: boolean, isGravel: boolean): THREE.Canvas
       }
     }
 
+  // Stone aggregate: thousands of small light and dark chips give the surface close-up grain.
+  for (let i = 0; i < 16000; i++) {
+    const x = hash2D(i, 301) * canvas.width;
+    const y = hash2D(i, 302) * canvas.height;
+    const size = 0.8 + hash2D(i, 303) * 1.6;
+    ctx.fillStyle = hash2D(i, 304) > 0.5 ? 'rgba(190,190,185,0.16)' : 'rgba(0,0,0,0.24)';
+    ctx.fillRect(x, y, size, size);
+  }
+
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -402,6 +411,7 @@ export class WorldStreaming {
     });
 
     const railMat = applyPBRMaps(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.28, roughness: 0.62 }), 'steel', { normalScale: 0.34 });
+    const satinSteel = new THREE.MeshStandardMaterial({ color: 0x8d949b, metalness: 0.7, roughness: 0.4 });
     const tunnelMat = applyPBRMaps(new THREE.MeshStandardMaterial({ color: 0x262930, roughness: 0.88, side: THREE.DoubleSide }), 'concrete', { normalScale: 0.52 });
     const lampMat = new THREE.MeshStandardMaterial({
       color: 0xfff3d4,
@@ -500,7 +510,18 @@ export class WorldStreaming {
       const railInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), railMat, railPositions.length);
       const racingRed = new THREE.Color(0xd92f3a);
       const racingWhite = new THREE.Color(0xf1f2f4);
+      const steel = worldMap.roadNetwork.area === 'highway';
+      if (steel) {
+        racingRed.set(0xb9c0c6);
+        racingWhite.set(0xaab2b9);
+      }
       railPositions.forEach((m, i) => {
+        // A thin raised beam on posts reads as a real steel barrier.
+        if (steel) {
+          const p = new THREE.Vector3(), r = new THREE.Quaternion(), s = new THREE.Vector3();
+          m.decompose(p, r, s);
+          m.compose(p.setY(p.y + 0.06), r, s.set(0.09, 0.34, s.z));
+        }
         railInst.setMatrixAt(i, m);
         // Alternating FIA-style red/white impact blocks instead of generic silver walls.
         railInst.setColorAt(i, i % 2 === 0 ? racingRed : racingWhite);
@@ -509,6 +530,15 @@ export class WorldStreaming {
       if (railInst.instanceColor) railInst.instanceColor.needsUpdate = true;
       railInst.receiveShadow = true;
       this.group.add(railInst);
+      if (steel) {
+        const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 0.8, 0.12), satinSteel, railPositions.length);
+        const p = new THREE.Vector3(), r = new THREE.Quaternion(), s = new THREE.Vector3(), out = new THREE.Matrix4();
+        railPositions.forEach((m, i) => {
+          m.decompose(p, r, s);
+          posts.setMatrixAt(i, out.compose(p.setY(p.y - 0.38), r, s.set(1, 1, 1)));
+        });
+        this.group.add(posts);
+      }
     }
     if (reflectorPositions.length > 0) {
       const reflectorInst = new THREE.InstancedMesh(
@@ -665,7 +695,7 @@ export class WorldStreaming {
 
     // 5. Japanese vermilion Torii gates marking the Shrine Forest Trail entrance
     const toriiMat = new THREE.MeshStandardMaterial({ color: 0xc92a2a, roughness: 0.45 });
-    for (const spot of [
+    for (const spot of worldMap.roadNetwork.area === 'highway' ? [] : [
       { x: -330, z: 162, yaw: 1.35 },
       { x: -495, z: 260, yaw: 0.4 },
       { x: -240, z: -310, yaw: 0.85 }

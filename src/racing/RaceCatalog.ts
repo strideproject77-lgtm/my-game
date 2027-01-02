@@ -68,6 +68,15 @@ export function buildRaceCatalog(roadNetwork: RoadNetwork): RaceDefinition[] {
     };
   };
 
+  if (roadNetwork.area === 'highway') {
+    return [
+      make('highway-loop', 'Sunset Loop', 'street', 'Sunset Highway', 'Two laps of the hill highway against three rivals.',
+        'city-ring', 14, 0.0, 1.0, 16, 2, 3, 0.72, 460, [28000, 16000, 9000], 450),
+      make('highway-sprint', 'Hill Sprint', 'street', 'Sunset Highway', 'A flat-out single lap.',
+        'city-ring', 12, 0.0, 1.0, 16, 1, 3, 0.8, 600, [36000, 20000, 11000], 550)
+    ];
+  }
+
   return [
     make(
       'shinjuku-street',

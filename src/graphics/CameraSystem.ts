@@ -100,6 +100,13 @@ export class CameraSystem {
 
       camera.position.copy(this.smoothPos);
       camera.lookAt(this.smoothLook);
+      if (graphics.motionEffects) {
+        // Road buzz that grows with speed.
+        const shake = clamp((state.speedKmh - 90) / 210, 0, 1) * 0.028;
+        const time = performance.now() * 0.001;
+        camera.position.x += Math.sin(time * 47) * shake;
+        camera.position.y += Math.sin(time * 61 + 1.7) * shake * 0.7;
+      }
     } else if (this.mode === 'hood') {
       const local = new THREE.Vector3(0, d.height * 0.56, d.length * 0.16).applyQuaternion(q);
       camera.position.copy(carPos).add(local);

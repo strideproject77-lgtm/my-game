@@ -127,6 +127,15 @@ function buildRoad(
   return { id, name, closed, width, surface, guardrails, controlPoints, samples, totalLength };
 }
 
+/** A 1.8 km sweeping loop through the hills. Keeps the 'city-ring' id the spawn and races use. */
+function buildSunsetHighway(): RoadDef {
+  return buildRoad('city-ring', 'Sunset Highway', true, 17, 'asphalt', true, [
+    { x: 0, y: 2, z: 0 }, { x: 150, y: 2, z: 5 }, { x: 290, y: 5, z: 80 }, { x: 320, y: 10, z: 220 },
+    { x: 230, y: 13, z: 330 }, { x: 240, y: 9, z: 450 }, { x: 110, y: 5, z: 520 }, { x: -70, y: 3, z: 470 },
+    { x: -170, y: 7, z: 360 }, { x: -320, y: 12, z: 300 }, { x: -340, y: 7, z: 140 }, { x: -220, y: 3, z: 20 }
+  ], 22);
+}
+
 export interface NearestRoadResult {
   road: RoadDef;
   sample: RoadSample;
@@ -141,8 +150,9 @@ export class RoadNetwork {
   private gridCell = 64;
   private grid = new Map<string, Array<{ roadIdx: number; sampleIdx: number }>>();
 
-  constructor() {
-    this.roads = [
+  /** 'highway' is the single detailed area the game ships; 'full' is the older open world. */
+  constructor(public readonly area: 'full' | 'highway' = 'full') {
+    this.roads = area === 'highway' ? [buildSunsetHighway()] : [
       // 1. Central City Ring (Shibuya-inspired neon metropolis, smooth wide boulevard)
       buildRoad(
         'city-ring',

@@ -107,7 +107,7 @@ export class GameEngine {
 
   constructor(container: HTMLElement) {
     this.save = loadSaveData();
-    this.roadNetwork = new RoadNetwork();
+    this.roadNetwork = new RoadNetwork('highway');
     this.worldMap = new WorldMap(this.roadNetwork);
     this.weather = new WeatherSystem(16.4, this.save.weather);
     // Kaze Horizon opens in warm late-afternoon light, which gives long shadows and depth.
@@ -123,7 +123,7 @@ export class GameEngine {
     this.particles.setEnabled(this.save.graphics.particles);
     this.audio = new AudioEngine();
     this.input = new InputManager(this.save.controls);
-    this.races = buildRaceCatalog(this.roadNetwork);
+    this.races = buildRaceCatalog(this.roadNetwork).filter((race) => race.checkpoints.length > 0);
 
     this.renderer.scene.add(this.worldStreaming.group);
     this.renderer.scene.add(this.worldEnvironment.group);
@@ -183,9 +183,11 @@ export class GameEngine {
     let spawnPos: Vec3;
     let spawnYaw = 0;
 
-    if (useSavedSpawn && this.save.lastPosition) {
-      const g = this.worldMap.sampleHeight(this.save.lastPosition.x, this.save.lastPosition.z).height;
-      spawnPos = { x: this.save.lastPosition.x, y: Math.max(g + 1.0, this.save.lastPosition.y), z: this.save.lastPosition.z };
+    // A position saved in the old, larger map may now be in the middle of a hillside.
+    const saved = this.save.lastPosition;
+    if (useSavedSpawn && saved && this.roadNetwork.findNearestRoad(saved.x, saved.z, 20)) {
+      const g = this.worldMap.sampleHeight(saved.x, saved.z).height;
+      spawnPos = { x: saved.x, y: Math.max(g + 1.0, saved.y), z: saved.z };
       spawnYaw = this.save.lastHeadingRad;
     } else if (this.playerPhysics) {
       spawnPos = { ...this.playerPhysics.state.position };
@@ -656,6 +658,7 @@ export class GameEngine {
 
   public getDistrictName(): string {
     const p = this.playerPhysics.state.position;
+    if (this.roadNetwork.area === 'highway') return 'Sunset Highway';
     if (p.z < -120 && p.x > -300) return 'Mount Kaze Touge';
     if (p.x < -300 && p.z < -330) return 'Alpine Ridge Highway';
     if (p.x > 700 && p.z > 170 && p.z < 680) return 'East Coast Run';

@@ -18,7 +18,7 @@ export interface BuildingPlacement {
 
 export class WorldMap {
   public readonly roadNetwork: RoadNetwork;
-  public readonly landmarks: WorldLandmark[];
+  public landmarks: WorldLandmark[];
   public readonly buildings: BuildingPlacement[] = [];
   public readonly colliders: BuildingCollider[] = [];
   private colliderGrid = new Map<string, BuildingCollider[]>();
@@ -38,12 +38,21 @@ export class WorldMap {
       { id: 'overlook-kaze', name: 'Mount Kaze Summit Overlook', kind: 'overlook', x: -240, y: 92.0, z: -310, district: 'Mount Kaze' }
     ];
 
-    this.generateDistrictBuildings();
+    if (roadNetwork.area === 'highway') {
+      this.landmarks = [{ id: 'garage-main', name: 'Kaze Garage HQ', kind: 'garage', x: 0, y: 2, z: 0, district: 'Sunset Highway' }];
+    } else {
+      this.generateDistrictBuildings();
+    }
     this.indexColliders();
   }
 
   /** Base natural heightfield before road blending */
   public sampleRawTerrain(x: number, z: number): number {
+    if (this.roadNetwork.area === 'highway') {
+      const rise = smoothstep(340, 700, Math.hypot(x, z - 260));
+      const rolling = Math.sin(x * 0.019) * Math.cos(z * 0.016) * 6 + Math.sin(x * 0.043 + 1.3) * Math.sin(z * 0.037) * 2;
+      return 4 + rolling + rise * (48 + Math.sin(x * 0.011) * Math.cos(z * 0.013) * 26);
+    }
     // Low flat basin around city & circuit
     const cityDist = Math.hypot(x - 10, z - 170);
     const cityFlat = smoothstep(230, 560, cityDist);
